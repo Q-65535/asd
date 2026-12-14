@@ -13,8 +13,12 @@ typedef enum {
     IDENT,
 
 
-    // Keywords
-    IF, ELSE, WHILE, I8, I16, I32,
+    // ---------------------------Keywords--------------------------------
+    IF, ELSE, WHILE,
+
+    // type specs:
+    I8, I16, I32,
+    // ---------------------------Keywords--------------------------------
 
 } TokenKind;
 
@@ -76,7 +80,7 @@ bool token_array_add(Token_Array* arr, Token t) {
     if (arr->count == arr->capacity) {
         int enlarged_capacity = (arr->capacity+1)*2;
         void* data = realloc(arr->tokens, sizeof(Token) * enlarged_capacity);
-        if (arr->tokens == NULL) {
+        if (data == NULL) {
             printf("Unable to realloc when trying to enlarge the token array.\n");
             return false;
         }
@@ -88,6 +92,7 @@ bool token_array_add(Token_Array* arr, Token t) {
         arr->tokens[arr->count] = t;
         arr->count += 1;
     }
+    return true;
 }
 
 int read_number(Lexer* lexer) {
@@ -174,7 +179,7 @@ bool compare_String_to_raw_string(String s, char* raw_s) {
     return true;
 }
 
-// @Speed: We can use a global 2d array to store all keyword strings.
+// @Speed: This is kinda messy and slow!! We can use hashmap to store keywords for faster lookup.
 TokenKind try_resolve_keyword(String ident) {
     if (compare_String_to_raw_string(ident, "if")) return IF;
     if (compare_String_to_raw_string(ident, "else")) return ELSE;
@@ -242,6 +247,7 @@ Token_Array lex(char* src) {
     return token_array;
 }
 
-void main(void) {
+int main(void) {
     printf("Hello from lexer.\n");
+    return 0;
 }

@@ -1,48 +1,7 @@
 #include<stdio.h>
 #include<stdlib.h>
 #include<stdbool.h>
-
-typedef enum {
-    NONE,
-    // ASSIGN,
-    // PLUS,
-
-
-    ERROR = 255,
-    INTEGER,
-    IDENT,
-
-
-    // ---------------------------Keywords--------------------------------
-    IF, ELSE, WHILE,
-
-    // type specs:
-    I8, I16, I32,
-    // ---------------------------Keywords--------------------------------
-
-} TokenKind;
-
-typedef struct {
-    char* text;
-    int size;
-} String;
-
-typedef struct {
-    TokenKind kind;
-
-    // Location info.
-    // int file_index;
-    int start_row, start_col, end_row, end_col;
-
-    String ident;
-    int num;
-} Token;
-
-typedef struct {
-    Token* tokens;
-    int count;
-    int capacity;
-} Token_Array;
+#include "asd.h"
 
 typedef struct {
     char* cur;
@@ -179,7 +138,11 @@ bool compare_String_to_raw_string(String s, char* raw_s) {
     return true;
 }
 
-// @Speed: This is kinda messy and slow!! We can use hashmap to store keywords for faster lookup.
+// @Speed
+// @Speed
+// @Speed
+// @Speed: This is kinda ugly and slow right now!!
+// We can use hashmap to store keywords for faster lookup.
 TokenKind try_resolve_keyword(String ident) {
     if (compare_String_to_raw_string(ident, "if")) return IF;
     if (compare_String_to_raw_string(ident, "else")) return ELSE;
@@ -191,6 +154,8 @@ TokenKind try_resolve_keyword(String ident) {
     return NONE;
 }
 
+// @Incomplete: The parameter should be file name because
+// we need to know which file a given token belongs to.
 Token_Array lex(char* src) {
     Lexer lexer = {src, src[0], 0}; // Better use designaged init?
     Token_Array token_array = {0};

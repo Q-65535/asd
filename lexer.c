@@ -155,7 +155,7 @@ TokenKind try_resolve_keyword(String ident) {
 }
 
 // @Incomplete: The parameter should be file name because
-// we need to know which file a given token belongs to.
+// if we report a compiler error, we need to know what file the error is in.
 Token_Array lex(char* src) {
     Lexer lexer = {src, src[0], 0}; // Better use designaged init?
     Token_Array token_array = {0};

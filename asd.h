@@ -9,6 +9,7 @@ typedef enum {
     IDENT,
 
     // Symbols
+    // @TODO: to be implemented.
     RIGHT_ARROW,
 
 
@@ -19,6 +20,8 @@ typedef enum {
     I8, I16, I32,
     PRIMITIVE_TYPE_END,
     // ---------------------------Keywords--------------------------------
+
+    EOF_TOKEN,
 
 } TokenKind;
 

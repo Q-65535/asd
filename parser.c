@@ -195,9 +195,32 @@ Ast* parse_type(Parser* p) {
         ast->content.primitive_type = begining_token->kind;
         return ast;
     } else if (begining_token->kind = '(') {
+        advance_token(p);
         ast->kind = func_;
-        ast->content.func_type.params = ;
-        ast->content.func_type.return_type = ;
+        
+        // Parse parameters
+        Ast_Array params = {0};
+        while (1) {
+            Ast* decl = parse_decl(p);
+            ast_array_add(&params, decl);
+            if (try_eat(p, ',')) {
+                advance_token(p);
+            } else if (try_eat(p, ')')) {
+                break;
+            } else {
+                printf("We parsed a parameter, after that we expect to see ',' or ')'.\n");
+                p->error_count += 1;
+                return NULL;
+            }
+        }
+        ast->content.func_type.params = params;
+
+        if (try_eat(p, RIGHT_ARROW) == false) {
+            printf("We parsed a parameter list, after that we expect to see '->'.\n");
+            p->error_count += 1;
+        }
+
+        ast->content.func_type.return_type = parse_type(p);
         return ast;
     } else {
         printf("Currenly only support primitve type and function type.\n");

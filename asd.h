@@ -8,6 +8,9 @@ typedef enum {
     INTEGER,
     IDENT,
 
+    // Symbols
+    RIGHT_ARROW,
+
 
     // ---------------------------Keywords--------------------------------
     IF, ELSE, WHILE,

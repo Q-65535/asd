@@ -1,31 +1,35 @@
 #include<stdio.h>
 #include<stdlib.h>
 #include<stdbool.h>
+#include <stdarg.h>
 #include "asd.h"
 
 typedef enum {
     program_ = 1,
     decl_,
 
-    type_begin_,
+    /*-----------type_begin--------------*/type_begin_,
     primitive_,
     func_,
     struct_,
-    union_,
-    type_end_,
+    named_type_,
+    pointer_,
+    /*-----------type_end--------------*/type_end_,
 
-    stmt_begin_,
+
+    /*-----------stmt_begin--------------*/stmt_begin_,
     assign_,
     while_,
     if_,
     block_,
-    stmt_end_,
+    /*-----------stmt_end--------------*/stmt_end_,
 
-    expr_begin_,
+
+    /*-----------expr_begin--------------*/expr_begin_,
     binary_,
     raw_integer_,
     ident_,
-    expr_end_,
+    /*-----------expr_begin--------------*/expr_end_,
 } Ast_Kind;
 
 typedef struct Ast Ast;
@@ -71,13 +75,10 @@ typedef struct {
 
 
 typedef struct {
+    // @Smell: Use pointer?
     Token ident;
-    // @Future: In the future we may add more complex type like struct
-    // which cannot be identified by just a token kind; in that case
-    // we can use a union to represent either a primitive type by
-    // TokenKind or a struct type name by String.
-    // But for now, we just consider the simplest situation.
     Ast* type_info;
+    int star_count;
     bool is_constant;
     Ast* value;
 } Decl;
@@ -90,6 +91,7 @@ struct Ast {
         Decl decl;
         Func_Type func_type;
         TokenKind primitive_type;
+        Ast* pointee;
 
         Assign assign;
         If if_stmt;
@@ -102,7 +104,7 @@ struct Ast {
         Ast_Array top_level_decls;
 
         Binary binary;
-        int integer;
+        int num;
         String ident;
     } content;
 };
@@ -142,13 +144,23 @@ Parser new_parser(Token_Array arr) {
 
     if (arr.count > 0) {
         Token* last = &arr.tokens[arr.count - 1];
-        eof_token.start_row = eof_token.end_row = last->end_row;
-        eof_token.start_col = eof_token.end_col = last->end_col + 1;
+        eof_token.loc.start_row = eof_token.loc.end_row = last->loc.end_row;
+        eof_token.loc.start_col = eof_token.loc.end_col = last->loc.end_col + 1;
     }
     p.eof_token = eof_token;
     return p;
 }
 
+
+_Noreturn void report_syntax_error(Location loc, const char* fmt, ...) {
+    fprintf(stderr, "%d:%d: Syntax error: ", loc.start_row+1, loc.start_col+1);
+    va_list args;
+    va_start(args, fmt);
+    vfprintf(stderr, fmt, args);
+    va_end(args);
+    fprintf(stderr, "\n");
+    exit(EXIT_FAILURE);
+}
 
 Ast* parse_decl(Parser* p);
 
@@ -168,12 +180,12 @@ void advance_token(Parser* p) {
 }
 
 void assert_eat(Parser* p, TokenKind expect_kind) {
+    Token* cur_tok = cur_token(p);
     TokenKind cur_kind = cur_token(p)->kind;
     if (cur_kind == expect_kind) {
         advance_token(p);
     } else {
-        printf("expect to eat %d kind token but got %d.\n", expect_kind, cur_kind);
-        exit(1);
+        report_syntax_error(cur_tok->loc, "expect to eat %d kind token but got %d.\n", expect_kind, cur_kind);
     }
 }
 
@@ -193,109 +205,100 @@ bool is_primitive_type_token(Token* t) {
 
 Ast* parse_type(Parser* p);
 
-// Only type nodes and their parameter declarations are owned here.
-static void free_type(Ast* type) {
-    if (!type) return;
-    if (type->kind == func_) {
-        Ast_Array params = type->content.func_type.params;
-        for (int i = 0; i < params.count; ++i) {
-            free_type(params.asts[i]->content.decl.type_info);
-            free(params.asts[i]);
-        }
-        free(params.asts);
-        free_type(type->content.func_type.return_type);
-    }
-    free(type);
-}
-
 // Parse name: type. The caller consumes ',' or ')'.
 Ast* parse_param(Parser* p) {
-    Token name = *cur_token(p);
+    Token name_tok = *cur_token(p);
     if (!try_eat(p, IDENT)) {
-        fprintf(stderr, "Expected a parameter name.\n");
-        p->error_count++;
-        return NULL;
+        report_syntax_error(name_tok.loc, "Expected a parameter name here.\n");
     }
     if (!try_eat(p, ':')) {
-        fprintf(stderr, "Expected ':' after parameter name.\n");
-        p->error_count++;
-        return NULL;
+        report_syntax_error(cur_token(p)->loc, "After parameter name, expected to see ':' here.\n");
     }
 
     Ast* type = parse_type(p);
 
     Ast* param = calloc(1, sizeof *param);
     param->kind = decl_;
-    param->content.decl.ident = name;
+    param->content.decl.ident = name_tok;
     param->content.decl.type_info = type;
     return param;
 }
 
 Ast* parse_type(Parser* p) {
-    Ast* ast = calloc(1, sizeof *ast);
-    if (!ast) {
-        p->error_count++;
-        return NULL;
-    }
+    Ast* base_type_ast = calloc(1, sizeof(Ast));
     Token* token = cur_token(p);
     if (is_primitive_type_token(token)) {
-        ast->kind = primitive_;
-        ast->content.primitive_type = token->kind;
+        base_type_ast->kind = primitive_;
+        base_type_ast->content.primitive_type = token->kind;
         advance_token(p);
-        return ast;
-    }
-    if (!try_eat(p, '(')) {
-        fprintf(stderr, "Expected a primitive or function type.\n");
-        p->error_count++;
-        free(ast);
-        return NULL;
-    }
-
-    ast->kind = func_;
-    Func_Type* func = &ast->content.func_type;
-    if (!try_eat(p, ')')) {
-        do {
-            Ast* param = parse_param(p);
-            if (!param) goto fail;
-            if (!ast_array_add(&func->params, param)) {
-                free_type(param->content.decl.type_info);
-                free(param);
-                p->error_count++;
-                goto fail;
-            }
-        } while (try_eat(p, ','));
-
+    } else if (token->kind == STRUCT) {
+        base_type_ast->kind = struct_;
+        report_syntax_error(token->loc, "TODO: Struct type to be implemented!!");
+        // @Incomplete: ast->content.
+        advance_token(p);
+    } else if (token->kind == IDENT) {
+        base_type_ast->kind = named_type_;
+        base_type_ast->content.ident = token->ident;
+        advance_token(p);
+    } else if (try_eat(p, '(')) {
+        base_type_ast->kind = func_;
+        Func_Type* func = &base_type_ast->content.func_type;
         if (!try_eat(p, ')')) {
-            fprintf(stderr, "Expected ',' or ')' after parameter.\n");
-            p->error_count++;
-            goto fail;
-        }
-    }
-    if (!try_eat(p, RIGHT_ARROW)) {
-        fprintf(stderr, "Expected '->' after parameter list.\n");
-        p->error_count++;
-        goto fail;
-    }
-    func->return_type = parse_type(p);
-    if (!func->return_type) goto fail;
-    return ast;
+            do {
+                Ast* param = parse_param(p);
+                ast_array_add(&func->params, param);
+            } while (try_eat(p, ','));
 
-fail:
-    free_type(ast);
-    return NULL;
+            if (!try_eat(p, ')')) {
+                report_syntax_error(cur_token(p)->loc, "Expected ',' or ')' after parameter.\n");
+            }
+        }
+        if (!try_eat(p, RIGHT_ARROW)) {
+            report_syntax_error(cur_token(p)->loc, "Expected '->' after parameter list.\n");
+        }
+        func->return_type = parse_type(p);
+    } else {
+        report_syntax_error(token->loc, "Unable to parse type here.");
+    }
+
+    // Deal with pointers.
+    Ast* cur_type_ast = base_type_ast;
+    while (try_eat(p, '*')) {
+        Ast* pointer_type_ast = calloc(1, sizeof(Ast));
+        pointer_type_ast->kind = pointer_;
+        pointer_type_ast->content.pointee = cur_type_ast;
+        cur_type_ast = pointer_type_ast;
+    }
+    return cur_type_ast;
 }
 
 Ast* parse_expr(Parser* p) {
-    return NULL;
+    if (INTEGER == cur_token(p)->kind) {
+        // @TODO: Semantic compress
+        Ast* expr = calloc(1, sizeof(Ast));
+        expr->kind = raw_integer_;
+        expr->content.num = cur_token(p)->num;
+        advance_token(p);
+        return expr;
+    } else if (IDENT == cur_token(p)->kind) {
+        // @TODO: Semantic compress
+        Ast* expr = calloc(1, sizeof(Ast));
+        expr->kind = ident_;
+        expr->content.ident = cur_token(p)->ident;
+        advance_token(p);
+        return expr;
+    } else {
+        report_syntax_error(cur_token(p)->loc, "Unable to parse expr here.");
+    }
 }
 
 Ast* parse_stmt(Parser* p) {
-    Ast* stmt = calloc(1, sizeof(Ast));
     Token* start_token = cur_token(p);
     switch (start_token->kind) {
         // @Wrong: Assignment statement does not always start with an
         // identifier, it can be an expression.
         case IDENT: {
+            Ast* stmt = calloc(1, sizeof(Ast));
             stmt->kind = assign_;
             Ast* lhs = calloc(1, sizeof(Ast));
             lhs->kind = ident_;
@@ -303,13 +306,11 @@ Ast* parse_stmt(Parser* p) {
             advance_token(p);
 
             if (try_eat(p, '=') == false) {
-                printf("Expect to see '=' in assignment.\n");
-                return NULL;
+                report_syntax_error(cur_token(p)->loc, "Expect to see '=' in assignment.\n");
             }
             Ast* rhs = parse_expr(p);
             if (try_eat(p, ';') == false) {
-                printf("Expect to see ';' at the end of statement.\n");
-                return NULL;
+                report_syntax_error(cur_token(p)->loc, "Expect to see ';' at the end of statement.\n");
             }
             stmt->content.assign.lhs = lhs;
             stmt->content.assign.rhs = rhs;
@@ -317,20 +318,22 @@ Ast* parse_stmt(Parser* p) {
             break;
         }
         case WHILE: {
+            Ast* stmt = calloc(1, sizeof(Ast));
             stmt->kind = while_;
             break;
         }
         case IF: {
+            Ast* stmt = calloc(1, sizeof(Ast));
             stmt->kind = if_;
             break;
         }
-        case '{': {
+        case '{':/*}*/ {
+            Ast* stmt = calloc(1, sizeof(Ast));
             stmt->kind = block_;
             break;
         }
         default: {
-            printf("Unable to parse statement here.\n");
-            return NULL;
+            report_syntax_error(cur_token(p)->loc, "Unable to parse statement here.\n");
         }
     }
 }
@@ -342,23 +345,18 @@ Ast* parse_block_stmt(Parser* p) {
     if (try_eat(p, '}')) {
         return block_stmt;
     }
-    while (1) {
+    do {
         if (cur_token(p)->kind == EOF_TOKEN) {
-            printf("Expected '}' before EOF.\n");
-            return NULL;
+            report_syntax_error(cur_token(p)->loc, "Expected '}' before end of file.");
         }
-
         int start = p->index;
         Ast* stmt = parse_stmt(p);
-        if (!stmt || p->index <= start) {
-            return NULL;
+        if (p->index <= start) {
+            report_syntax_error(cur_token(p)->loc, "Compiler bug: parsed 0 length statement.");
         }
-        ast_array_add(&block_stmt->content.block_stmt, stmt);
- /*{*/  if (cur_token(p)->kind == '}') {
-            advance_token(p);
-            break;
-        }
-    }
+        ast_array_add(&block_stmt->content.block_stmt, stmt); // {
+    } while (!try_eat(p, '}'));
+
     return block_stmt;
 }
 
@@ -372,17 +370,13 @@ Ast* parse_decl(Parser* p) {
     Decl* decl = &decl_ast->content.decl;
 
     if (cur_token(p)->kind != IDENT) {
-        printf("expect to see an identifier at the start of a declaration.\n");
-        p->error_count += 1;
-        return NULL;
+        report_syntax_error(cur_token(p)->loc, "expect to see an identifier at the start of a declaration.\n");
     }
     decl->ident = *cur_token(p);
     advance_token(p);
 
     if (try_eat(p, ':') == false) {
-        printf("We have parsed an identifier, then we expect to see a colon.");
-        p->error_count += 1;
-        return NULL;
+        report_syntax_error(cur_token(p)->loc, "We have parsed an identifier, then we expect to see a colon.");
     }
     Ast* type = parse_type(p);
     if (!type) {
@@ -398,22 +392,19 @@ Ast* parse_decl(Parser* p) {
     } else if (try_eat(p, ';')) {
         return decl_ast;
     } else {
-        printf("In declaration, we expect ':', '=' or ';' after type.\n");
-        return NULL;
+        report_syntax_error(cur_token(p)->loc, "In declaration, we expect ':', '=' or ';' after type.\n");
     }
 
+    // @Incomplete: We haven't condier struct or union yet; they use { } too.
     if (cur_token(p)->kind == '{') /*}*/ {
-        if (decl->is_constant == false) {
-            printf("Function can only be constant, so please use ':' instead of '='\n");
-            p->error_count += 1;
-            return NULL;
+        if (decl->type_info->kind != func_) {
+            report_syntax_error(cur_token(p)->loc, "Expected a function type before function body.");
         }
         decl->value = parse_block_stmt(p);
     } else {
         decl->value = parse_expr(p);
         if (try_eat(p, ';') == false) {
-            printf("We have reached the end of a normal declaration, so we expect to see a ';'.\n");
-            return NULL;
+            report_syntax_error(cur_token(p)->loc, "We have reached the end of a normal declaration, so we expect to see a ';'.\n");
         }
     }
 
@@ -425,13 +416,11 @@ Ast_Array parse(Token_Array tokens) {
     Parser p = new_parser(tokens);
     while (p.index < p.tokens.count) {
         Token* tok = cur_token(&p);
-        if (tok == NULL) {
-            printf("Consumed all given tokens at parsing phase.\n");
-            break;
+        if (tok->kind == EOF_TOKEN) {
+            report_syntax_error(cur_token(&p)->loc, "Consumed all given tokens at parsing phase.\n");
         }
         if (tok->kind != IDENT) {
             fprintf(stderr, "Expected an identifier at the start of a declaration.\n");
-            break;
         }
 
         int start = p.index;

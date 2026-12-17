@@ -15,7 +15,7 @@ typedef enum {
 
     // ---------------------------Keywords--------------------------------
     IF, ELSE, WHILE,
-
+    STRUCT,
     PRIMITIVE_TYPE_BEGIN,
     I8, I16, I32,
     PRIMITIVE_TYPE_END,
@@ -31,12 +31,13 @@ typedef struct {
 } String;
 
 typedef struct {
+    int start_row, start_col;
+    int   end_row,   end_col;
+} Location;
+
+typedef struct {
     TokenKind kind;
-
-    // Location info.
-    // int file_index;
-    int start_row, start_col, end_row, end_col;
-
+    Location loc;
     String ident;
     int num;
 } Token;

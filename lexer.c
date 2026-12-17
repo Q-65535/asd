@@ -1,6 +1,7 @@
 #include<stdio.h>
 #include<stdlib.h>
 #include<stdbool.h>
+#include <stdarg.h>
 #include "asd.h"
 
 typedef struct {
@@ -33,6 +34,16 @@ char peek_char(Lexer* lexer) {
     } else {
         return *(lexer->cur+1);
     }
+}
+
+_Noreturn void report_lex_error(Lexer* lexer, const char* fmt, ...) {
+    fprintf(stderr, "%d:%d: Lex error: ", lexer->row+1, lexer->col+1);
+    va_list args;
+    va_start(args, fmt);
+    vfprintf(stderr, fmt, args);
+    va_end(args);
+    fprintf(stderr, "\n");
+    exit(EXIT_FAILURE);
 }
 
 bool token_array_add(Token_Array* arr, Token t) {
@@ -150,6 +161,7 @@ TokenKind try_resolve_keyword(String ident) {
     if (compare_String_to_raw_string(ident, "i8")) return I8;
     if (compare_String_to_raw_string(ident, "i16")) return I16;
     if (compare_String_to_raw_string(ident, "i32")) return I32;
+    if (compare_String_to_raw_string(ident, "struct")) return STRUCT;
 
     return NONE;
 }
@@ -157,12 +169,13 @@ TokenKind try_resolve_keyword(String ident) {
 // @Incomplete: The parameter should be file name because
 // if we report a compiler error, we need to know what file the error is in.
 Token_Array lex(char* src) {
-    Lexer lexer = {src, src[0], 0}; // Better use designaged init?
+    Lexer lexer = {0};
+    lexer.cur = src;
     Token_Array token_array = {0};
     while (*lexer.cur != '\0') {
         Token tok = {0};
-        tok.start_row = lexer.row;
-        tok.start_col = lexer.col;
+        tok.loc.start_row = lexer.row;
+        tok.loc.start_col = lexer.col;
 
         if (is_letter(*lexer.cur)) {
             String ident = read_ident(&lexer);
@@ -173,39 +186,40 @@ Token_Array lex(char* src) {
                 tok.kind = IDENT;
                 tok.ident = ident;
             }
+        } else {
+            switch (*lexer.cur) {
+                case '\n':
+                    advance_char(&lexer);
+                    continue;
+                case '=':
+                    tok.kind = '=';
+                    advance_char(&lexer);
+                    break;
+                case '+':
+                    tok.kind = '+';
+                    advance_char(&lexer);
+                    break;
+                case '0': case '1': case '2': case '3': case '4':
+                case '5': case '6': case '7': case '8': case '9':
+                    tok.kind = INTEGER;
+                    int num = read_number(&lexer);
+                    tok.num = num;
+                    break;
+                default:
+                    report_lex_error(&lexer, "unknown character: %c.\n", *lexer.cur);
+                    break;
+            }
         }
 
-        switch (*lexer.cur) {
-            case '\n':
-                advance_char(&lexer);
-                continue;
-            case '=':
-                tok.kind = '=';
-                advance_char(&lexer);
-                break;
-            case '+':
-                tok.kind = '+';
-                advance_char(&lexer);
-                break;
-            case '0': case '1': case '2': case '3': case '4':
-            case '5': case '6': case '7': case '8': case '9':
-                tok.kind = INTEGER;
-                int num = read_number(&lexer);
-                tok.num = num;
-                break;
-            default:
-                printf("unknown character: %c.\n", *lexer.cur);
-                break;
-        }
 
         if (lexer.col == 0) {
-            tok.end_row = lexer.row - 1;
+            tok.loc.end_row = lexer.row - 1;
             // @Incomplete: Determine the end column.
             // Maybe we can store previous row and col in lexer struct?
-            tok.end_col = 0;
+            tok.loc.end_col = 0;
         } else {
-            tok.end_row = lexer.row;
-            tok.end_col = lexer.col - 1;
+            tok.loc.end_row = lexer.row;
+            tok.loc.end_col = lexer.col - 1;
         }
         token_array_add(&token_array, tok);
     }

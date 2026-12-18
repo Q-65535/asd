@@ -4,111 +4,6 @@
 #include <stdarg.h>
 #include "asd.h"
 
-typedef enum {
-    program_ = 1,
-    decl_,
-
-    /*-----------type_begin--------------*/type_begin_,
-    primitive_,
-    func_,
-    struct_,
-    named_type_,
-    pointer_,
-    /*-----------type_end--------------*/type_end_,
-
-
-    /*-----------stmt_begin--------------*/stmt_begin_,
-    assign_,
-    while_,
-    if_,
-    block_,
-    /*-----------stmt_end--------------*/stmt_end_,
-
-
-    /*-----------expr_begin--------------*/expr_begin_,
-    binary_,
-    raw_integer_,
-    ident_,
-    /*-----------expr_begin--------------*/expr_end_,
-} Ast_Kind;
-
-typedef struct Ast Ast;
-
-typedef struct {
-    Ast** asts;
-    int count;
-    int capacity;
-} Ast_Array;
-
-typedef struct {
-    Ast_Array decls;
-} Program;
-
-
-typedef struct {
-    // Use array view?
-    Ast_Array params;
-    Ast* return_type;
-} Func_Type;
-
-typedef struct {
-    Ast* lhs;
-    Ast* rhs;
-} Assign;
-
-typedef struct {
-    Ast* cond;
-    Ast* then;
-    Ast* otherwise;
-} If;
-
-typedef struct {
-    Ast* cond;
-    Ast* body;
-} While;
-
-typedef struct {
-    TokenKind op;
-    Ast* lhs;
-    Ast* rhs;
-} Binary;
-
-
-typedef struct {
-    // @Smell: Use pointer?
-    Token ident;
-    Ast* type_info;
-    int star_count;
-    bool is_constant;
-    Ast* value;
-} Decl;
-
-struct Ast {
-    // Location loc;
-    Ast_Kind kind;
-
-    union {
-        Decl decl;
-        Func_Type func_type;
-        TokenKind primitive_type;
-        Ast* pointee;
-
-        Assign assign;
-        If if_stmt;
-        While while_stmt;
-        // @Smell: Maybe we can use an array view here to represent block stmt?
-        // Since once a block is constructed, it won't change in the future?
-        // Note: An array view is just a fixed size array; you can "view" it
-        // but can't change it (or at least it is desiged to be so).
-        Ast_Array block_stmt;
-        Ast_Array top_level_decls;
-
-        Binary binary;
-        int num;
-        String ident;
-    } content;
-};
-
 bool ast_array_add(Ast_Array* arr, Ast* a) {
     if (arr->count == arr->capacity) {
         int enlarged_capacity = (arr->capacity+1)*2;
@@ -292,6 +187,8 @@ Ast* parse_expr(Parser* p) {
     }
 }
 
+Ast* parse_block_stmt(Parser* p);
+
 Ast* parse_stmt(Parser* p) {
     Token* start_token = cur_token(p);
     switch (start_token->kind) {
@@ -328,8 +225,7 @@ Ast* parse_stmt(Parser* p) {
             break;
         }
         case '{':/*}*/ {
-            Ast* stmt = calloc(1, sizeof(Ast));
-            stmt->kind = block_;
+            Ast* block_stmt_ast = parse_block_stmt(p);
             break;
         }
         default: {
@@ -400,6 +296,9 @@ Ast* parse_decl(Parser* p) {
         if (decl->type_info->kind != func_) {
             report_syntax_error(cur_token(p)->loc, "Expected a function type before function body.");
         }
+        if (!decl->is_constant) {
+            report_syntax_error(cur_token(p)->loc, "Function can only be constant, so please use ':'.");
+        }
         decl->value = parse_block_stmt(p);
     } else {
         decl->value = parse_expr(p);
@@ -429,9 +328,4 @@ Ast_Array parse(Token_Array tokens) {
         ast_array_add(&asts, decl);
     }
     return asts;
-}
-
-int main(void) {
-    printf("Hello from parser.\n");
-    return 0;
 }

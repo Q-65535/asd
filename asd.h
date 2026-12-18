@@ -1,3 +1,6 @@
+// ---------------------------------------------------------
+// -------------------Lexcal stuff--------------------------
+// ---------------------------------------------------------
 typedef enum {
     NONE,
     // ASSIGN,
@@ -47,3 +50,170 @@ typedef struct {
     int count;
     int capacity;
 } Token_Array;
+
+
+
+
+
+
+
+// ---------------------------------------------------------
+// -------------------Syntax stuff--------------------------
+// ---------------------------------------------------------
+typedef enum {
+    program_ = 1,
+    decl_,
+
+    /*-----------type_begin--------------*/type_begin_,
+    primitive_,
+    func_,
+    struct_,
+    named_type_,
+    pointer_,
+    /*-----------type_end--------------*/type_end_,
+
+
+    /*-----------stmt_begin--------------*/stmt_begin_,
+    assign_,
+    while_,
+    if_,
+    block_,
+    /*-----------stmt_end--------------*/stmt_end_,
+
+
+    /*-----------expr_begin--------------*/expr_begin_,
+    binary_,
+    raw_integer_,
+    ident_,
+    /*-----------expr_begin--------------*/expr_end_,
+} Ast_Kind;
+
+typedef struct Ast Ast;
+
+typedef struct {
+    Ast** asts;
+    int count;
+    int capacity;
+} Ast_Array;
+
+typedef struct {
+    // Use array view?
+    Ast_Array params;
+    Ast* return_type;
+} Func_Type;
+
+typedef struct {
+    Ast* lhs;
+    Ast* rhs;
+} Assign;
+
+typedef struct {
+    Ast* cond;
+    Ast* then;
+    Ast* otherwise;
+} If;
+
+typedef struct {
+    Ast* cond;
+    Ast* body;
+} While;
+
+typedef struct {
+    TokenKind op;
+    Ast* lhs;
+    Ast* rhs;
+} Binary;
+
+
+typedef struct {
+    // @Smell: Use pointer?
+    Token ident;
+    Ast* type_info;
+    bool is_constant;
+    Ast* value;
+} Decl;
+
+struct Ast {
+    // Location loc;
+    Ast_Kind kind;
+
+    union {
+        Decl decl;
+        Func_Type func_type;
+        TokenKind primitive_type;
+        Ast* pointee;
+
+        Assign assign;
+        If if_stmt;
+        While while_stmt;
+        // @Smell: Maybe we can use an array view here to represent block stmt?
+        // Since once a block is constructed, it won't change in the future?
+        // Note: An array view is just a fixed size array; you can "view" it
+        // but can't change it (or at least it is desiged to be so).
+        Ast_Array block_stmt;
+        Ast_Array top_level_decls;
+
+        Binary binary;
+        int num;
+        String ident;
+    } content;
+};
+
+
+
+
+
+
+
+
+// ---------------------------------------------------------
+// -------------------Semantic stuff------------------------
+// ---------------------------------------------------------
+typedef enum {
+  ty_i8_,
+  ty_i16_,
+  ty_i32_,
+  ty_pointer_,
+  ty_func_,
+  ty_array_,
+  ty_struct_,
+} TypeKind;
+
+typedef struct Type Type;
+
+typedef struct {
+    void** pointers;
+    int count;
+    int capacity;
+} Pointer_Array;
+
+struct Type {
+    TypeKind kind;
+    int size;
+    int align;
+
+    // @WasteSpace:
+    // @Temporary: I'm tired of adding union of structs for
+    // different types; I just declare the field directly.
+    // pointer type field
+    Type* base;
+
+    // Function type fields
+    Pointer_Array param_types; // Types
+    Type* return_type;
+};
+
+typedef struct {
+    String name;
+    Type* ty;
+    int offset;
+} Entity;
+
+typedef struct {
+    String name;
+    // @Smell: Maybe we can just add another entity array?
+    // But that will cause more duplicate code...
+    Pointer_Array params; // Entity pointers
+    Ast* body;
+    int stack_size;
+} Func;

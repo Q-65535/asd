@@ -65,6 +65,14 @@ bool token_array_add(Token_Array* arr, Token t) {
     return true;
 }
 
+bool is_hex_digit(char c) {
+    if (c >= '0' && c <= '9') return true;
+    if (c >= 'A' && c <= 'F') return true;
+    if (c >= 'a' && c <= 'f') return true;
+
+    return false;
+}
+
 int read_number(Lexer* lexer) {
     int base = 10;
     int num = 0;
@@ -72,6 +80,9 @@ int read_number(Lexer* lexer) {
         base = 16;
         advance_char(lexer);
         advance_char(lexer);
+        if (!is_hex_digit(cur_char(lexer))) {
+            report_lex_error(lexer, "0x must be followed by hex digit!");
+        }
     }
 
     if (base == 10) {
@@ -189,15 +200,37 @@ Token_Array lex(char* src) {
         } else {
             switch (*lexer.cur) {
                 case '\n':
+                case ' ':
+                case '\t':
+                case '\r':
                     advance_char(&lexer);
                     continue;
+                case ';':
+                case ':':
+                case ',':
+                case '(':
+                case ')':
+                case '[':
+                case ']':
+                case '{':
+                case '}':
                 case '=':
-                    tok.kind = '=';
+                case '*':
+                    tok.kind = *lexer.cur;
                     advance_char(&lexer);
                     break;
                 case '+':
                     tok.kind = '+';
                     advance_char(&lexer);
+                    break;
+                case '-':
+                    advance_char(&lexer);
+                    if (cur_char(&lexer) == '>') {
+                        tok.kind = RIGHT_ARROW;
+                        advance_char(&lexer);
+                    } else {
+                        tok.kind = '-';
+                    }
                     break;
                 case '0': case '1': case '2': case '3': case '4':
                 case '5': case '6': case '7': case '8': case '9':
@@ -224,9 +257,4 @@ Token_Array lex(char* src) {
         token_array_add(&token_array, tok);
     }
     return token_array;
-}
-
-int main(void) {
-    printf("Hello from lexer.\n");
-    return 0;
 }

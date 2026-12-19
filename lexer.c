@@ -46,22 +46,10 @@ _Noreturn void report_lex_error(Lexer* lexer, const char* fmt, ...) {
     exit(EXIT_FAILURE);
 }
 
-bool token_array_add(Token_Array* arr, Token t) {
-    if (arr->count == arr->capacity) {
-        int enlarged_capacity = (arr->capacity+1)*2;
-        void* data = realloc(arr->tokens, sizeof(Token) * enlarged_capacity);
-        if (data == NULL) {
-            printf("Unable to realloc when trying to enlarge the token array.\n");
-            return false;
-        }
-        arr->tokens = data;
-        arr->tokens[arr->count] = t;
-        arr->count += 1;
-        arr->capacity = enlarged_capacity;
-    } else {
-        arr->tokens[arr->count] = t;
-        arr->count += 1;
-    }
+bool token_array_add(Token_Array* arr, Token item) {
+    if (arr->count == arr->capacity) grow_array(arr, sizeof(item));
+    arr->items[arr->count] = item;
+    arr->count += 1;
     return true;
 }
 

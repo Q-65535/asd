@@ -4,22 +4,10 @@
 #include <stdarg.h>
 #include "asd.h"
 
-bool ast_array_add(Ast_Array* arr, Ast* a) {
-    if (arr->count == arr->capacity) {
-        int enlarged_capacity = (arr->capacity+1)*2;
-        void* data = realloc(arr->asts, enlarged_capacity * sizeof *arr->asts);
-        if (data == NULL) {
-            printf("Unable to realloc when trying to enlarge the AST array.\n");
-            return false;
-        }
-        arr->asts = data;
-        arr->asts[arr->count] = a;
-        arr->count += 1;
-        arr->capacity = enlarged_capacity;
-    } else {
-        arr->asts[arr->count] = a;
-        arr->count += 1;
-    }
+bool ast_array_add(Ast_Array* arr, Ast* item) {
+    if (arr->count == arr->capacity) grow_array(arr, sizeof(item));
+    arr->items[arr->count] = item;
+    arr->count += 1;
     return true;
 }
 
@@ -38,7 +26,7 @@ Parser new_parser(Token_Array arr) {
     eof_token.kind = EOF_TOKEN;
 
     if (arr.count > 0) {
-        Token* last = &arr.tokens[arr.count - 1];
+        Token* last = &arr.items[arr.count - 1];
         eof_token.loc.start_row = eof_token.loc.end_row = last->loc.end_row;
         eof_token.loc.start_col = eof_token.loc.end_col = last->loc.end_col + 1;
     }
@@ -64,7 +52,7 @@ Token* cur_token(Parser* p) {
         return &p->eof_token;
     } else {
         // @Naming: Duplicate.
-        return &p->tokens.tokens[p->index];
+        return &p->tokens.items[p->index];
     }
 }
 

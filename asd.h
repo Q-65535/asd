@@ -1,3 +1,12 @@
+#define Array(T) \
+struct { \
+    int count; \
+    int capacity; \
+    T* items; \
+}
+
+
+
 // ---------------------------------------------------------
 // -------------------Lexcal stuff--------------------------
 // ---------------------------------------------------------
@@ -45,11 +54,7 @@ typedef struct {
     int num;
 } Token;
 
-typedef struct {
-    Token* tokens;
-    int count;
-    int capacity;
-} Token_Array;
+typedef Array(Token) Token_Array;
 
 
 
@@ -89,12 +94,7 @@ typedef enum {
 } Ast_Kind;
 
 typedef struct Ast Ast;
-
-typedef struct {
-    Ast** asts;
-    int count;
-    int capacity;
-} Ast_Array;
+typedef Array(Ast*) Ast_Array;
 
 typedef struct {
     // Use array view?
@@ -180,13 +180,7 @@ typedef enum {
 } TypeKind;
 
 typedef struct Type Type;
-
-typedef struct {
-    void** pointers;
-    int count;
-    int capacity;
-} Pointer_Array;
-
+typedef Array(Type) Type_Array;
 struct Type {
     TypeKind kind;
     int size;
@@ -199,21 +193,29 @@ struct Type {
     Type* base;
 
     // Function type fields
-    Pointer_Array param_types; // Types
+    Type_Array param_types; // Types
     Type* return_type;
 };
 
-typedef struct {
+typedef struct Entity Entity;
+typedef Array(Entity*) Entity_Array;
+struct Entity {
     String name;
     Type* ty;
-    int offset;
-} Entity;
+    int offset; // The offset in stack if it is a local variable.
+};
 
 typedef struct {
     String name;
     // @Smell: Maybe we can just add another entity array?
     // But that will cause more duplicate code...
-    Pointer_Array params; // Entity pointers
+    Entity_Array params; // Entity pointers
     Ast* body;
     int stack_size;
 } Func;
+
+typedef Array(Func) Func_Array;
+typedef Array(void) Generic_Array;
+
+
+void grow_array(void* arr, int element_size);

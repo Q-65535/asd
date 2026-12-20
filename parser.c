@@ -11,6 +11,13 @@ bool ast_array_add(Ast_Array* arr, Ast* item) {
     return true;
 }
 
+bool decl_array_add(Decl_Array* arr, Decl item) {
+    if (arr->count == arr->capacity) grow_array(arr, sizeof(item));
+    arr->items[arr->count] = item;
+    arr->count += 1;
+    return true;
+}
+
 typedef struct {
     Token_Array tokens;
     int index;
@@ -248,57 +255,50 @@ Ast* parse_block_stmt(Parser* p) {
 // var_1: i32 = 5;
 // const_1: i32: 12;
 // func_1 : (param_1: i32, param_2: i16) -> i32 : {...}
-Ast* parse_decl(Parser* p) {
-    Ast* decl_ast = calloc(1, sizeof(Ast));
-    decl_ast->kind = decl_;
-    Decl* decl = &decl_ast->decl;
+Decl parse_decl(Parser* p) {
+    Decl decl = {0};
 
     if (cur_token(p)->kind != IDENT) {
         report_syntax_error(cur_token(p)->loc, "expect to see an identifier at the start of a declaration.\n");
     }
-    decl->ident = *cur_token(p);
+    decl.ident = cur_token(p);
     advance_token(p);
 
     if (try_eat(p, ':') == false) {
         report_syntax_error(cur_token(p)->loc, "We have parsed an identifier, then we expect to see a colon.");
     }
-    Ast* type = parse_type(p);
-    if (!type) {
-        free(decl_ast);
-        return NULL;
-    }
-    decl->type_info = type;
+    decl->type_info = parse_type(p);
 
     if (try_eat(p, ':')) {
-        decl->is_constant = true;
+        decl.is_constant = true;
     } else if (try_eat(p, '=')) {
-        decl->is_constant = false;
+        decl.is_constant = false;
     } else if (try_eat(p, ';')) {
-        return decl_ast;
+        return decl;
     } else {
         report_syntax_error(cur_token(p)->loc, "In declaration, we expect ':', '=' or ';' after type.\n");
     }
 
     // @Incomplete: We haven't condier struct or union yet; they use { } too.
     if (cur_token(p)->kind == '{') /*}*/ {
-        if (decl->type_info->kind != func_) {
+        if (decl.type_info->kind != func_) {
             report_syntax_error(cur_token(p)->loc, "Expected a function type before function body.");
         }
-        if (!decl->is_constant) {
+        if (!decl.is_constant) {
             report_syntax_error(cur_token(p)->loc, "Function can only be constant, so please use ':'.");
         }
-        decl->value = parse_block_stmt(p);
+        decl.value = parse_block_stmt(p);
     } else {
-        decl->value = parse_expr(p);
+        decl.value = parse_expr(p);
         if (try_eat(p, ';') == false) {
             report_syntax_error(cur_token(p)->loc, "We have reached the end of a normal declaration, so we expect to see a ';'.\n");
         }
     }
 
-    return decl_ast;
+    return decl;
 }
 
-Ast_Array parse(Token_Array tokens) {
+Decl_Array parse(Token_Array tokens) {
     Ast_Array asts = {0};
     Parser p = new_parser(tokens);
     while (p.index < p.tokens.count) {
@@ -311,7 +311,7 @@ Ast_Array parse(Token_Array tokens) {
         }
 
         int start = p.index;
-        Ast* decl = parse_decl(&p);
+        Decl decl = parse_decl(&p);
         if (!decl || p.index <= start) break;
         ast_array_add(&asts, decl);
     }

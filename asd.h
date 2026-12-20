@@ -103,19 +103,19 @@ typedef struct {
 } Func_Type;
 
 typedef struct {
-    Ast* lhs;
-    Ast* rhs;
+    Expr* lhs;
+    Expr* rhs;
 } Assign;
 
 typedef struct {
-    Ast* cond;
-    Ast* then;
-    Ast* otherwise;
+    Expr* cond;
+    Stmt* then;
+    Stmt* otherwise;
 } If;
 
 typedef struct {
-    Ast* cond;
-    Ast* body;
+    Expr* cond;
+    Stmt* body;
 } While;
 
 typedef struct {
@@ -124,14 +124,79 @@ typedef struct {
     Ast* rhs;
 } Binary;
 
+typedef struct {
+    Location loc;
+    String name;
+} Ident;
 
 typedef struct {
-    // @Smell: Use pointer?
-    Token ident;
-    Ast* type_info;
+    // Use array view?
+    Decl_Array params;
+    Type_Spec return_type;
+    Stmt_Array body;
+} Func_Literal;
+
+typedef enum {
+    binary__,
+    raw_integer__,
+    ident__,
+    func_litral_,
+} Expr_Kind;
+
+typedef struct Expr Expr;
+struct Expr {
+    Location loc;
+    Expr_Kind kind;
+    union {
+       String ident;
+       Binary* binary;
+       int num;
+       Func_Literal* func;
+    };
+}
+
+typedef enum {
+    func__;
+    primitive__;
+    pointer__;
+} Type_Spec_Kind;
+
+typedef struct Type_Spec Type_Spec;
+typedef struct {
+    Type_Spec_Array param_types;
+    Type_Spec return_type;
+} Func_Type_Spec;
+
+typedef Array(Type_Spec_Array) Type_Spec_Array;
+struct Type_Spec {
+    Location loc;
+    Type_Spec_Kind kind;
+    union {
+        TokenKind primitive;
+        Func_Type_Spec* func;
+        Type_Spec* pointee;
+    };
+};
+
+typedef struct {
+    Ident ident;
+    Type_Spec type_spec;
     bool is_constant;
-    Ast* value;
+    Expr* init_value;
 } Decl;
+
+typedef Array(Decl) Decl_Array;
+
+typedef struct {
+    Location loc;
+    Stmt_Kind kind;
+    union {
+        Assign assign;
+        If if_stmt;
+        While while_stmt;
+        Decl decl_stmt;
+    };
+} Stmt;
 
 struct Ast {
     // Location loc;

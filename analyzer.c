@@ -105,7 +105,7 @@ Entity* new_local_const(Func_Analayzer* fa, String name, Type* ty) {
 Type* analyze_type(fa, *Ast type_ast) {
     switch (type_ast->kind == primitive_) {
         case primitive_: {
-            switch(type_ast->content.primitive_type) {
+            switch(type_ast->primitive_type) {
                 case I8: {
                     return &i8_type;
                     break;
@@ -137,7 +137,7 @@ Type* analyze_type(fa, *Ast type_ast) {
 Entity_Array analyze_params(Func_Analyzer* fa, Ast_Array params) {
     Entity_Array analyzed_params = {0};
     for (int i = 0; i < params.count; i++) {
-        Decl* param_decl = &params.item[i]->content.decl;
+        Decl* param_decl = &params.item[i]->decl;
         String param_name = param_decl->ident.ident;
         Type* param_ty = analyze_type(fa, param_decl->type_info);
         Entity* e = new_entity(param_name, param_ty);
@@ -149,7 +149,7 @@ Entity_Array analyze_params(Func_Analyzer* fa, Ast_Array params) {
 
 Func analyze_func(Scope* sc, Decl* func_decl) {
     Func_Analyzer fa = {.scope = sc};
-    Func_Type func_type = decl.type_info->content.func_type;
+    Func_Type func_type = decl.type_info->func_type;
     Entity_Array params = analyze_params(&fa, func_type.params);
     a.cur_return_type = analyze_type(&a, func_type.return_type);
     analyze_block(&a, cur_decl.value);
@@ -161,7 +161,7 @@ Func_Array analyze_program(Ast_Array asts) {
     Scope sc = {0};
     for (int i = 0; i < asts.count; i++) {
         Ast* cur_decl = asts[i];
-        Decl* decl = &cur_decl->content.decl;
+        Decl* decl = &cur_decl->decl;
         if (decl->type_info->kind == func_) {
             Func f = analyze_func(&sc, decl);
             func_array_add(&func_array, f);

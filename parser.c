@@ -102,8 +102,8 @@ Ast* parse_param(Parser* p) {
 
     Ast* param = calloc(1, sizeof *param);
     param->kind = decl_;
-    param->content.decl.ident = name_tok;
-    param->content.decl.type_info = type;
+    param->decl.ident = name_tok;
+    param->decl.type_info = type;
     return param;
 }
 
@@ -112,7 +112,7 @@ Ast* parse_type(Parser* p) {
     Token* token = cur_token(p);
     if (is_primitive_type_token(token)) {
         base_type_ast->kind = primitive_;
-        base_type_ast->content.primitive_type = token->kind;
+        base_type_ast->primitive_type = token->kind;
         advance_token(p);
     } else if (token->kind == STRUCT) {
         base_type_ast->kind = struct_;
@@ -121,11 +121,11 @@ Ast* parse_type(Parser* p) {
         advance_token(p);
     } else if (token->kind == IDENT) {
         base_type_ast->kind = named_type_;
-        base_type_ast->content.ident = token->ident;
+        base_type_ast->ident = token->ident;
         advance_token(p);
     } else if (try_eat(p, '(')) {
         base_type_ast->kind = func_;
-        Func_Type* func = &base_type_ast->content.func_type;
+        Func_Type* func = &base_type_ast->func_type;
         if (!try_eat(p, ')')) {
             do {
                 Ast* param = parse_param(p);
@@ -149,7 +149,7 @@ Ast* parse_type(Parser* p) {
     while (try_eat(p, '*')) {
         Ast* pointer_type_ast = calloc(1, sizeof(Ast));
         pointer_type_ast->kind = pointer_;
-        pointer_type_ast->content.pointee = cur_type_ast;
+        pointer_type_ast->pointee = cur_type_ast;
         cur_type_ast = pointer_type_ast;
     }
     return cur_type_ast;
@@ -160,14 +160,14 @@ Ast* parse_expr(Parser* p) {
         // @TODO: Semantic compress
         Ast* expr = calloc(1, sizeof(Ast));
         expr->kind = raw_integer_;
-        expr->content.num = cur_token(p)->num;
+        expr->num = cur_token(p)->num;
         advance_token(p);
         return expr;
     } else if (IDENT == cur_token(p)->kind) {
         // @TODO: Semantic compress
         Ast* expr = calloc(1, sizeof(Ast));
         expr->kind = ident_;
-        expr->content.ident = cur_token(p)->ident;
+        expr->ident = cur_token(p)->ident;
         advance_token(p);
         return expr;
     } else {
@@ -187,7 +187,7 @@ Ast* parse_stmt(Parser* p) {
             stmt->kind = assign_;
             Ast* lhs = calloc(1, sizeof(Ast));
             lhs->kind = ident_;
-            lhs->content.ident = start_token->ident;
+            lhs->ident = start_token->ident;
             advance_token(p);
 
             if (try_eat(p, '=') == false) {
@@ -197,8 +197,8 @@ Ast* parse_stmt(Parser* p) {
             if (try_eat(p, ';') == false) {
                 report_syntax_error(cur_token(p)->loc, "Expect to see ';' at the end of statement.\n");
             }
-            stmt->content.assign.lhs = lhs;
-            stmt->content.assign.rhs = rhs;
+            stmt->assign.lhs = lhs;
+            stmt->assign.rhs = rhs;
             return stmt;
             break;
         }
@@ -238,7 +238,7 @@ Ast* parse_block_stmt(Parser* p) {
         if (p->index <= start) {
             report_syntax_error(cur_token(p)->loc, "Compiler bug: parsed 0 length statement.");
         }
-        ast_array_add(&block_stmt->content.block_stmt, stmt); // {
+        ast_array_add(&block_stmt->block_stmt, stmt); // {
     } while (!try_eat(p, '}'));
 
     return block_stmt;
@@ -251,7 +251,7 @@ Ast* parse_block_stmt(Parser* p) {
 Ast* parse_decl(Parser* p) {
     Ast* decl_ast = calloc(1, sizeof(Ast));
     decl_ast->kind = decl_;
-    Decl* decl = &decl_ast->content.decl;
+    Decl* decl = &decl_ast->decl;
 
     if (cur_token(p)->kind != IDENT) {
         report_syntax_error(cur_token(p)->loc, "expect to see an identifier at the start of a declaration.\n");

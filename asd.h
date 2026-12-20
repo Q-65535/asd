@@ -156,7 +156,7 @@ struct Ast {
         Binary binary;
         int num;
         String ident;
-    } content;
+    };
 };
 
 

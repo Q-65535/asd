@@ -4,14 +4,21 @@
 #include <stdarg.h>
 #include "asd.h"
 
-bool ast_array_add(Ast_Array* arr, Ast* item) {
+bool stmt_parray_add(Stmt_PArray* arr, Stmt* item) {
     if (arr->count == arr->capacity) grow_array(arr, sizeof(item));
     arr->items[arr->count] = item;
     arr->count += 1;
     return true;
 }
 
-bool decl_array_add(Decl_Array* arr, Decl item) {
+bool decl_parray_add(Decl_PArray* arr, Decl* item) {
+    if (arr->count == arr->capacity) grow_array(arr, sizeof(item));
+    arr->items[arr->count] = item;
+    arr->count += 1;
+    return true;
+}
+
+bool type_spec_parray_add(Type_Spec_PArray* arr, Type_Spec* item) {
     if (arr->count == arr->capacity) grow_array(arr, sizeof(item));
     arr->items[arr->count] = item;
     arr->count += 1;
@@ -52,7 +59,7 @@ _Noreturn void report_syntax_error(Location loc, const char* fmt, ...) {
     exit(EXIT_FAILURE);
 }
 
-Ast* parse_decl(Parser* p);
+Decl* parse_decl(Parser* p);
 
 Token* cur_token(Parser* p) {
     if (p->index >= p->tokens.count) {
@@ -93,50 +100,71 @@ bool is_primitive_type_token(Token* t) {
     return (t->kind > PRIMITIVE_TYPE_BEGIN && t->kind < PRIMITIVE_TYPE_END);
 }
 
-Ast* parse_type(Parser* p);
-
-// Parse name: type. The caller consumes ',' or ')'.
-Ast* parse_param(Parser* p) {
-    Token name_tok = *cur_token(p);
-    if (!try_eat(p, IDENT)) {
-        report_syntax_error(name_tok.loc, "Expected a parameter name here.\n");
+Ident parse_ident(Parser* p) {
+    Token* tok = cur_token(p);
+    if (tok->kind != IDENT) {
+        report_syntax_error(tok->loc, "Unable to parse ident here.\n");
     }
+    Ident ident = {0};
+    ident.loc = tok->loc;
+    ident.name = tok->ident;
+    advance_token(p);
+    return ident;
+}
+
+Type_Spec* parse_type(Parser* p);
+
+Decl* parse_param(Parser* p) {
+    Decl* param = calloc(1, sizeof(Decl));
+    if(!(cur_token(p)->kind == IDENT)) {
+        report_syntax_error(cur_token(p)->loc, "Expected a parameter name here.\n");
+    }
+    param->ident = parse_ident(p);
     if (!try_eat(p, ':')) {
         report_syntax_error(cur_token(p)->loc, "After parameter name, expected to see ':' here.\n");
     }
+    param->type_spec = parse_type(p);
 
-    Ast* type = parse_type(p);
-
-    Ast* param = calloc(1, sizeof *param);
-    param->kind = decl_;
-    param->decl.ident = name_tok;
-    param->decl.type_info = type;
     return param;
 }
 
-Ast* parse_type(Parser* p) {
-    Ast* base_type_ast = calloc(1, sizeof(Ast));
+Decl_PArray parse_param_list(Parser* p) {
+    Decl_PArray params = {0};
+    assert_eat(p, '(');
+    if (try_eat(p, ')')) {
+        return params;
+    }
+    do {
+        Decl* param = parse_param(p);
+        decl_parray_add(&params, param);
+    } while (try_eat(p, ','));
+
+    if (!try_eat(p, ')')) {
+        report_syntax_error(cur_token(p)->loc, "Expected ',' or ')' after parameter.\n");
+    }
+
+    return params;
+}
+
+Type_Spec* parse_type(Parser* p) {
+    Type_Spec* type_spec = calloc(1, sizeof(Type_Spec));
     Token* token = cur_token(p);
     if (is_primitive_type_token(token)) {
-        base_type_ast->kind = primitive_;
-        base_type_ast->primitive_type = token->kind;
-        advance_token(p);
-    } else if (token->kind == STRUCT) {
-        base_type_ast->kind = struct_;
-        report_syntax_error(token->loc, "TODO: Struct type to be implemented!!");
-        // @Incomplete: ast->content.
+        type_spec->kind = primitive__;
+        type_spec->primitive = token->kind;
         advance_token(p);
     } else if (token->kind == IDENT) {
-        base_type_ast->kind = named_type_;
-        base_type_ast->ident = token->ident;
+        type_spec->kind = named__;
+        type_spec->name = token->ident;
         advance_token(p);
+    // @Robustness: Better way to judge whether this is the start of a func type spec.
     } else if (try_eat(p, '(')) {
-        base_type_ast->kind = func_;
-        Func_Type* func = &base_type_ast->func_type;
+        type_spec->kind = func__;
+        type_spec->func = calloc(1, sizeof(Func_Type_Spec));
         if (!try_eat(p, ')')) {
             do {
-                Ast* param = parse_param(p);
-                ast_array_add(&func->params, param);
+                Type_Spec* param_type = parse_type(p);
+                type_spec_parray_add(&type_spec->func->param_types, param_type);
             } while (try_eat(p, ','));
 
             if (!try_eat(p, ')')) {
@@ -146,160 +174,161 @@ Ast* parse_type(Parser* p) {
         if (!try_eat(p, RIGHT_ARROW)) {
             report_syntax_error(cur_token(p)->loc, "Expected '->' after parameter list.\n");
         }
-        func->return_type = parse_type(p);
+        type_spec->func->return_type = parse_type(p);
     } else {
         report_syntax_error(token->loc, "Unable to parse type here.");
     }
 
     // Deal with pointers.
-    Ast* cur_type_ast = base_type_ast;
     while (try_eat(p, '*')) {
-        Ast* pointer_type_ast = calloc(1, sizeof(Ast));
-        pointer_type_ast->kind = pointer_;
-        pointer_type_ast->pointee = cur_type_ast;
-        cur_type_ast = pointer_type_ast;
+        Type_Spec* pointer_type = calloc(1, sizeof(Type_Spec));
+        pointer_type->kind = pointer__;
+        pointer_type->pointee = type_spec;
+        type_spec = pointer_type;
     }
-    return cur_type_ast;
+    return type_spec;
 }
 
-Ast* parse_expr(Parser* p) {
+Stmt_PArray parse_block_stmt(Parser* p);
+
+Func_Literal* parse_func_literal(Parser* p) {
+    Func_Literal* func = calloc(1, sizeof(*func));
+
+    func->params = parse_param_list(p);
+    if (!try_eat(p, RIGHT_ARROW)) {
+        report_syntax_error(cur_token(p)->loc, "Expect to see '->' here.");
+    }
+    func->return_type = parse_type(p);
+    func->body = parse_block_stmt(p);
+
+    return func;
+}
+
+Expr* parse_expr(Parser* p) {
+    Expr* expr = calloc(1, sizeof(Expr));
     if (INTEGER == cur_token(p)->kind) {
         // @TODO: Semantic compress
-        Ast* expr = calloc(1, sizeof(Ast));
-        expr->kind = raw_integer_;
+        expr->kind = raw_integer__;
         expr->num = cur_token(p)->num;
         advance_token(p);
-        return expr;
     } else if (IDENT == cur_token(p)->kind) {
         // @TODO: Semantic compress
-        Ast* expr = calloc(1, sizeof(Ast));
-        expr->kind = ident_;
+        expr->kind = ident__;
         expr->ident = cur_token(p)->ident;
         advance_token(p);
-        return expr;
+    // } else if (it is a function literal) @TODO
     } else {
         report_syntax_error(cur_token(p)->loc, "Unable to parse expr here.");
     }
+    return expr;
 }
 
-Ast* parse_block_stmt(Parser* p);
 
-Ast* parse_stmt(Parser* p) {
+Stmt* parse_stmt(Parser* p) {
+    Stmt* stmt = calloc(1, sizeof(Stmt));
     Token* start_token = cur_token(p);
     switch (start_token->kind) {
         // @Wrong: Assignment statement does not always start with an
         // identifier, it can be an expression.
         case IDENT: {
-            Ast* stmt = calloc(1, sizeof(Ast));
-            stmt->kind = assign_;
-            Ast* lhs = calloc(1, sizeof(Ast));
-            lhs->kind = ident_;
-            lhs->ident = start_token->ident;
-            advance_token(p);
+            stmt->kind = assign__;
+            Assign* assign = calloc(1, sizeof(Assign));
+            assign->lhs = parse_expr(p);
 
             if (try_eat(p, '=') == false) {
                 report_syntax_error(cur_token(p)->loc, "Expect to see '=' in assignment.\n");
             }
-            Ast* rhs = parse_expr(p);
+            assign->rhs = parse_expr(p);
+            // @Incomplete: Maybe some assignments don't end with a ';', like struct or function.
             if (try_eat(p, ';') == false) {
                 report_syntax_error(cur_token(p)->loc, "Expect to see ';' at the end of statement.\n");
             }
-            stmt->assign.lhs = lhs;
-            stmt->assign.rhs = rhs;
-            return stmt;
+            stmt->assign = assign;
             break;
         }
-        case WHILE: {
-            Ast* stmt = calloc(1, sizeof(Ast));
-            stmt->kind = while_;
+        case WHILE: { // @TODO
+            stmt->kind = while_stmt__;
             break;
         }
-        case IF: {
-            Ast* stmt = calloc(1, sizeof(Ast));
-            stmt->kind = if_;
+        case IF: { // @TODO
+            stmt->kind = if_stmt__;
             break;
         }
         case '{':/*}*/ {
-            Ast* block_stmt_ast = parse_block_stmt(p);
+            stmt->kind = block_stmt__;
+            stmt->block_stmt = parse_block_stmt(p);
             break;
         }
         default: {
             report_syntax_error(cur_token(p)->loc, "Unable to parse statement here.\n");
         }
     }
+
+    return stmt;
 }
 
-Ast* parse_block_stmt(Parser* p) {
-    assert_eat(p, '{'); // }
-    Ast* block_stmt = calloc(1, sizeof(Ast));
-    block_stmt->kind = block_; // {
+Stmt_PArray parse_block_stmt(Parser* p) {
+    Stmt_PArray stmts = {0};
+    assert_eat(p, '{'); // }{
     if (try_eat(p, '}')) {
-        return block_stmt;
+        return stmts;
     }
     do {
-        if (cur_token(p)->kind == EOF_TOKEN) {
+        if (cur_token(p)->kind == EOF_TOKEN) { // {
             report_syntax_error(cur_token(p)->loc, "Expected '}' before end of file.");
         }
         int start = p->index;
-        Ast* stmt = parse_stmt(p);
+        Stmt* stmt = parse_stmt(p);
         if (p->index <= start) {
             report_syntax_error(cur_token(p)->loc, "Compiler bug: parsed 0 length statement.");
         }
-        ast_array_add(&block_stmt->block_stmt, stmt); // {
+        stmt_parray_add(&stmts, stmt); // {
     } while (!try_eat(p, '}'));
-
-    return block_stmt;
+    return stmts;
 }
 
-// Position: struct: {x: i32; b: i32}
+// Position: Type : struct {x: i32; b: i32}
 // var_1: i32 = 5;
 // const_1: i32: 12;
-// func_1 : (param_1: i32, param_2: i16) -> i32 : {...}
-Decl parse_decl(Parser* p) {
-    Decl decl = {0};
+// func_1 : (i32, i16)-> i32 : (param_1: i32, param_2: i16) -> i32 {...}
+Decl* parse_decl(Parser* p) {
+    Decl* decl = calloc(1, sizeof(Decl));
 
     if (cur_token(p)->kind != IDENT) {
         report_syntax_error(cur_token(p)->loc, "expect to see an identifier at the start of a declaration.\n");
     }
-    decl.ident = cur_token(p);
-    advance_token(p);
+    decl->ident = parse_ident(p);
 
     if (try_eat(p, ':') == false) {
         report_syntax_error(cur_token(p)->loc, "We have parsed an identifier, then we expect to see a colon.");
     }
-    decl->type_info = parse_type(p);
+    decl->type_spec = parse_type(p);
 
     if (try_eat(p, ':')) {
-        decl.is_constant = true;
+        decl->is_constant = true;
     } else if (try_eat(p, '=')) {
-        decl.is_constant = false;
+        decl->is_constant = false;
     } else if (try_eat(p, ';')) {
         return decl;
     } else {
         report_syntax_error(cur_token(p)->loc, "In declaration, we expect ':', '=' or ';' after type.\n");
     }
 
-    // @Incomplete: We haven't condier struct or union yet; they use { } too.
-    if (cur_token(p)->kind == '{') /*}*/ {
-        if (decl.type_info->kind != func_) {
-            report_syntax_error(cur_token(p)->loc, "Expected a function type before function body.");
-        }
-        if (!decl.is_constant) {
-            report_syntax_error(cur_token(p)->loc, "Function can only be constant, so please use ':'.");
-        }
-        decl.value = parse_block_stmt(p);
-    } else {
-        decl.value = parse_expr(p);
+    decl->init_value = parse_expr(p);
+    bool end_with_semicolon = true;
+    if (decl->init_value->kind == func_litral__) {
+        end_with_semicolon = false;
+    }
+    if (end_with_semicolon) {
         if (try_eat(p, ';') == false) {
             report_syntax_error(cur_token(p)->loc, "We have reached the end of a normal declaration, so we expect to see a ';'.\n");
         }
     }
-
     return decl;
 }
 
-Decl_Array parse(Token_Array tokens) {
-    Ast_Array asts = {0};
+Decl_PArray parse(Token_Array tokens) {
+    Decl_PArray decls = {0};
     Parser p = new_parser(tokens);
     while (p.index < p.tokens.count) {
         Token* tok = cur_token(&p);
@@ -311,9 +340,9 @@ Decl_Array parse(Token_Array tokens) {
         }
 
         int start = p.index;
-        Decl decl = parse_decl(&p);
+        Decl* decl = parse_decl(&p);
         if (!decl || p.index <= start) break;
-        ast_array_add(&asts, decl);
+        decl_parray_add(&decls, decl);
     }
-    return asts;
+    return decls;
 }

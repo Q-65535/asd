@@ -61,46 +61,17 @@ typedef Array(Token) Token_Array;
 
 
 
-
 // ---------------------------------------------------------
 // -------------------Syntax stuff--------------------------
 // ---------------------------------------------------------
-typedef enum {
-    program_ = 1,
-    decl_,
 
-    /*-----------type_begin--------------*/type_begin_,
-    primitive_,
-    func_,
-    struct_,
-    named_type_,
-    pointer_,
-    /*-----------type_end--------------*/type_end_,
-
-
-    /*-----------stmt_begin--------------*/stmt_begin_,
-    assign_,
-    while_,
-    if_,
-    block_,
-    /*-----------stmt_end--------------*/stmt_end_,
-
-
-    /*-----------expr_begin--------------*/expr_begin_,
-    binary_,
-    raw_integer_,
-    ident_,
-    /*-----------expr_begin--------------*/expr_end_,
-} Ast_Kind;
-
-typedef struct Ast Ast;
-typedef Array(Ast*) Ast_Array;
-
-typedef struct {
-    // Use array view?
-    Ast_Array params;
-    Ast* return_type;
-} Func_Type;
+typedef struct Type_Spec Type_Spec;
+typedef struct Decl Decl;
+typedef struct Stmt Stmt;
+typedef struct Expr Expr;
+typedef Array(Decl*) Decl_PArray;
+typedef Array(Stmt*) Stmt_PArray;
+typedef Array(Type_Spec*) Type_Spec_PArray;
 
 typedef struct {
     Expr* lhs;
@@ -120,54 +91,52 @@ typedef struct {
 
 typedef struct {
     TokenKind op;
-    Ast* lhs;
-    Ast* rhs;
+    Expr* lhs;
+    Expr* rhs;
 } Binary;
 
 typedef struct {
-    Location loc;
+    Location loc; // WTF
     String name;
 } Ident;
 
 typedef struct {
     // Use array view?
-    Decl_Array params;
-    Type_Spec return_type;
-    Stmt_Array body;
+    Decl_PArray params;
+    Type_Spec* return_type;
+    Stmt_PArray body;
 } Func_Literal;
 
 typedef enum {
     binary__,
     raw_integer__,
     ident__,
-    func_litral_,
+    func_litral__,
 } Expr_Kind;
 
-typedef struct Expr Expr;
 struct Expr {
     Location loc;
     Expr_Kind kind;
     union {
        String ident;
-       Binary* binary;
+       Binary *binary;
        int num;
        Func_Literal* func;
     };
-}
+};
 
 typedef enum {
-    func__;
-    primitive__;
-    pointer__;
+    func__,
+    primitive__,
+    pointer__,
+    named__,
 } Type_Spec_Kind;
 
-typedef struct Type_Spec Type_Spec;
 typedef struct {
-    Type_Spec_Array param_types;
-    Type_Spec return_type;
+    Type_Spec_PArray param_types;
+    Type_Spec* return_type;
 } Func_Type_Spec;
 
-typedef Array(Type_Spec_Array) Type_Spec_Array;
 struct Type_Spec {
     Location loc;
     Type_Spec_Kind kind;
@@ -175,52 +144,39 @@ struct Type_Spec {
         TokenKind primitive;
         Func_Type_Spec* func;
         Type_Spec* pointee;
+        String name;
     };
 };
 
-typedef struct {
+struct  Decl {
     Ident ident;
-    Type_Spec type_spec;
+    Type_Spec *type_spec;
     bool is_constant;
     Expr* init_value;
-} Decl;
+};
 
-typedef Array(Decl) Decl_Array;
 
-typedef struct {
+typedef enum {
+    assign__,
+    if_stmt__,
+    while_stmt__,
+    decl_stmt__,
+    block_stmt__,
+} Stmt_Kind;
+
+struct Stmt {
     Location loc;
     Stmt_Kind kind;
     union {
-        Assign assign;
-        If if_stmt;
-        While while_stmt;
-        Decl decl_stmt;
-    };
-} Stmt;
-
-struct Ast {
-    // Location loc;
-    Ast_Kind kind;
-
-    union {
-        Decl decl;
-        Func_Type func_type;
-        TokenKind primitive_type;
-        Ast* pointee;
-
-        Assign assign;
-        If if_stmt;
-        While while_stmt;
+        Assign* assign;
+        If* if_stmt;
+        While* while_stmt;
+        Decl* decl_stmt;
         // @Smell: Maybe we can use an array view here to represent block stmt?
         // Since once a block is constructed, it won't change in the future?
         // Note: An array view is just a fixed size array; you can "view" it
         // but can't change it (or at least it is desiged to be so).
-        Ast_Array block_stmt;
-        Ast_Array top_level_decls;
-
-        Binary binary;
-        int num;
-        String ident;
+        Stmt_PArray block_stmt;
     };
 };
 
@@ -275,7 +231,7 @@ typedef struct {
     // @Smell: Maybe we can just add another entity array?
     // But that will cause more duplicate code...
     Entity_Array params; // Entity pointers
-    Ast* body;
+    Decl_PArray body;
     int stack_size;
 } Func;
 

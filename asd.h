@@ -219,7 +219,7 @@ struct Type {
 };
 
 typedef struct Entity Entity;
-typedef Array(Entity*) Entity_Array;
+typedef Array(Entity*) Entity_PArray;
 struct Entity {
     String name;
     Type* ty;
@@ -230,7 +230,7 @@ typedef struct {
     String name;
     // @Smell: Maybe we can just add another entity array?
     // But that will cause more duplicate code...
-    Entity_Array params; // Entity pointers
+    Entity_PArray params; // Entity pointers
     Decl_PArray body;
     int stack_size;
 } Func;

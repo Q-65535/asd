@@ -102,10 +102,10 @@ Entity* new_local_const(Func_Analayzer* fa, String name, Type* ty) {
     return e;
 }
 
-Type* analyze_type(fa, *Ast type_ast) {
-    switch (type_ast->kind == primitive_) {
+Type* analyze_type(Func_Analyzer* fa, *Type_Spec type_spec) {
+    switch (type_spec->kind == primitive__) {
         case primitive_: {
-            switch(type_ast->primitive_type) {
+            switch(type_spec->primitive) {
                 case I8: {
                     return &i8_type;
                     break;
@@ -147,26 +147,22 @@ Entity_Array analyze_params(Func_Analyzer* fa, Ast_Array params) {
     }
 }
 
-Func analyze_func(Scope* sc, Decl* func_decl) {
+Func analyze_global_decl(Scope* sc, Decl* decl) {
     Func_Analyzer fa = {.scope = sc};
-    Func_Type func_type = decl.type_info->func_type;
+    Type* ty = analyze_type(sc, decl->type_spec->func);
+    analyze_expr(sc, decl->init_value);
     Entity_Array params = analyze_params(&fa, func_type.params);
     a.cur_return_type = analyze_type(&a, func_type.return_type);
     analyze_block(&a, cur_decl.value);
     Ast* body = cur_decl.value;
 }
 
-Func_Array analyze_program(Ast_Array asts) {
+Func_Array analyze_program(Decl_PArray decls) {
     Func_Array func_array = {0};
     Scope sc = {0};
-    for (int i = 0; i < asts.count; i++) {
-        Ast* cur_decl = asts[i];
+    for (int i = 0; i < decls.count; i++) {
+        Ast* cur_decl = decls.items[i];
         Decl* decl = &cur_decl->decl;
-        if (decl->type_info->kind == func_) {
-            Func f = analyze_func(&sc, decl);
-            func_array_add(&func_array, f);
-        } else {
-            printf("not supported yet!\n");
-        }
+        analyze_global_decl(&sc, cur_decl);
     }
 }

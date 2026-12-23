@@ -105,6 +105,7 @@ typedef struct {
     Decl_PArray params;
     Type_Spec* return_type;
     Stmt_PArray body;
+    String unique_name; // Filled in analyze phase.
 } Func_Literal;
 
 typedef enum {
@@ -148,7 +149,7 @@ struct Type_Spec {
     };
 };
 
-struct  Decl {
+struct Decl {
     Ident ident;
     Type_Spec *type_spec;
     bool is_constant;
@@ -218,10 +219,23 @@ struct Type {
     Type* return_type;
 };
 
+typedef enum {
+    num_,
+    symbol_,
+} Const_Kind;
+
+typedef struct Const Const;
+struct Comptime_Value {
+    Const_Kind kind;
+    union {
+        int num;
+        String addr_symbol;
+    };
+};
+
 typedef struct Entity Entity;
 typedef Array(Entity*) Entity_PArray;
 struct Entity {
-    String name;
     Type* ty;
 
     bool is_local;
@@ -229,8 +243,8 @@ struct Entity {
 
     int offset; // The offset in stack if it is a local variable.
 
-    Func* func; // The function definition if it is a function const.
-    int num; // Declartive number determined at compile time.
+
+    Comptime_Value value;
 };
 
 typedef struct {
@@ -245,12 +259,15 @@ typedef struct {
 typedef struct {
     String name;
     Type* ty;
-    int init_value;
+    // We haven't consider non-small data yet.
+    // Currently the data is either a concrete number
+    // or an address symbol pointing refer to other position.
+    Comptime_Value value;
 } Data;
 
 struct Program {
-    Func_PArray* funcs;
-    Data* data;
+    Func_PArray* func_arr;
+    Data_PArray* data_arr;
 }
 
 typedef Array(Func*) Func_PArray;

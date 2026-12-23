@@ -161,16 +161,46 @@ Func* analyze_func(Scope* sc, Decl* func_decl) {
     Ast* body = cur_decl.value;
 }
 
+Const analyze_const_expr(Scope* sc, Expr* expr) {
+
+}
+
+Func* analyze_global_decl(Decl* decl) {
+    Entity* e = calloc(1, sizeof(Entity));
+    e->is_local = false;
+    e->is_const = decl->is_constant;
+
+    Type* ty = analyze_type(&global_scope, decl->type_spec);
+    e->ty = ty;
+
+    Comptime_Value val = analyze_const_expr(&global_scope, decl->init_value);
+
+    // Non-small data always allocated in analyze_const_expr()
+    // Here we just need the address symbol
+    if (!is_small_size_type(ty)) {
+        e->value = val;
+    }
+
+    if (!decl->is_constant) {
+        Data data = calloc(1, sizeof(Data));
+        data->name = decl->ident.name;
+        data->ty = ty;
+        data->value = val;
+        data_parray_add(&program.data_arr, data);
+        e->value.kind = symbol_;
+        e->value.addr_symbol = data->name;
+    } {
+        e->value = val;
+    }
+
+    // add to scope.
+}
+
 analyze_program(Decl_PArray decls) {
     Func_PArray funcs = {0};
     Scope sc = {0};
     for (int i = 0; i < decls.count; i++) {
         Decl* cur_decl = decls[i];
-        if (decl->type_info->kind == func_) {
-            Func f = analyze_func(&sc, decl);
-            funcs(&funcs, f);
-        } else {
-            printf("not supported yet!\n");
-        }
+        analyze_global_decl(cur_decl);
     }
 }

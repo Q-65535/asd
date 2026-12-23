@@ -105,10 +105,10 @@ Entity* new_local_const(Func_Analayzer* fa, String name, Type* ty) {
     return e;
 }
 
-Type* analyze_type(fa, *Ast type_ast) {
-    switch (type_ast->kind == primitive_) {
+Type* analyze_type(Func_Analyzer* fa, *Type_Spec type_spec) {
+    switch (type_spec->kind == primitive__) {
         case primitive_: {
-            switch(type_ast->primitive_type) {
+            switch(type_spec->primitive) {
                 case I8: {
                     return &i8_type;
                     break;

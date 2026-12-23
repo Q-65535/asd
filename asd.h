@@ -219,23 +219,42 @@ struct Type {
 };
 
 typedef struct Entity Entity;
-typedef Array(Entity*) Entity_Array;
+typedef Array(Entity*) Entity_PArray;
 struct Entity {
     String name;
     Type* ty;
+
+    bool is_local;
+    bool is_const;
+
     int offset; // The offset in stack if it is a local variable.
+
+    Func* func; // The function definition if it is a function const.
+    int num; // Declartive number determined at compile time.
 };
 
 typedef struct {
     String name;
     // @Smell: Maybe we can just add another entity array?
     // But that will cause more duplicate code...
-    Entity_Array params; // Entity pointers
+    Entity_PArray params; // Entity pointers
     Decl_PArray body;
     int stack_size;
 } Func;
 
-typedef Array(Func) Func_Array;
+typedef struct {
+    String name;
+    Type* ty;
+    int init_value;
+} Data;
+
+struct Program {
+    Func_PArray* funcs;
+    Data* data;
+}
+
+typedef Array(Func*) Func_PArray;
+typedef Array(Data*) Data_PArray;
 typedef Array(void) Generic_Array;
 
 

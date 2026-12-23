@@ -4,18 +4,21 @@
 #include <stdarg.h>
 #include "asd.h"
 
+Program program = {0};
+Scope global_scope = {0};
+
 Type i8_type  = {.kind=ty_i8_,  .size = 1, .align = 1};
 Type i16_type = {.kind=ty_i16_, .size = 2, .align = 2};
 Type i32_type = {.kind=ty_i32_, .size = 4, .align = 4};
 
-bool func_array_add(Func_Array* arr, Func item) {
+bool func_parray_add(Func_PArray* arr, Func item) {
     if (arr->count == arr->capacity) grow_array(arr, sizeof(item));
     arr->items[arr->count] = item;
     arr->count += 1;
     return true;
 }
 
-bool entity_array_add(Entity_Array* arr, Entity* item) {
+bool entity_parray_add(Entity_PArray* arr, Entity* item) {
     if (arr->count == arr->capacity) grow_array(arr, sizeof(item));
     arr->items[arr->count] = item;
     arr->count += 1;
@@ -34,14 +37,14 @@ _Noreturn void report_semantic_error(Location loc, const char* fmt, ...) {
 
 typedef struct {
     Scope* outer;
-    Entity_Array entities;
+    Entity_PArray entities;
 } Scope;
 
 typedef struct {
     Type* cur_return_type;
     int cur_offset;
     Scope* scope;
-    Entity_Array local_vars;
+    Entity_PArray local_vars;
 } Func_Analyzer;
 
 void enter_new_scope(Func_Analyzer* fa) {
@@ -134,8 +137,8 @@ Type* analyze_type(fa, *Ast type_ast) {
     }
 }
 
-Entity_Array analyze_params(Func_Analyzer* fa, Ast_Array params) {
-    Entity_Array analyzed_params = {0};
+Entity_PArray analyze_params(Func_Analyzer* fa, Ast_Array params) {
+    Entity_PArray analyzed_params = {0};
     for (int i = 0; i < params.count; i++) {
         Decl* param_decl = &params.item[i]->decl;
         String param_name = param_decl->ident.ident;
@@ -147,24 +150,25 @@ Entity_Array analyze_params(Func_Analyzer* fa, Ast_Array params) {
     }
 }
 
-Func analyze_func(Scope* sc, Decl* func_decl) {
-    Func_Analyzer fa = {.scope = sc};
+Func* analyze_func(Scope* sc, Decl* func_decl) {
+    
+    Func_Analyzer fa = calloc(1, sizeof(Scope));
+    fa->sc = sc;
     Func_Type func_type = decl.type_info->func_type;
-    Entity_Array params = analyze_params(&fa, func_type.params);
+    Entity_PArray params = analyze_params(&fa, func_type.params);
     a.cur_return_type = analyze_type(&a, func_type.return_type);
     analyze_block(&a, cur_decl.value);
     Ast* body = cur_decl.value;
 }
 
-Func_Array analyze_program(Ast_Array asts) {
-    Func_Array func_array = {0};
+analyze_program(Decl_PArray decls) {
+    Func_PArray funcs = {0};
     Scope sc = {0};
-    for (int i = 0; i < asts.count; i++) {
-        Ast* cur_decl = asts[i];
-        Decl* decl = &cur_decl->decl;
+    for (int i = 0; i < decls.count; i++) {
+        Decl* cur_decl = decls[i];
         if (decl->type_info->kind == func_) {
             Func f = analyze_func(&sc, decl);
-            func_array_add(&func_array, f);
+            funcs(&funcs, f);
         } else {
             printf("not supported yet!\n");
         }

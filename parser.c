@@ -214,7 +214,9 @@ Expr* parse_expr(Parser* p) {
     } else if (IDENT == cur_token(p)->kind) {
         // @TODO: Semantic compress
         expr->kind = ident__;
-        expr->ident = cur_token(p)->ident;
+        Ident_Expr* ident = calloc(1, sizeof(Ident_Expr));
+        ident->name = cur_token(p)->ident;
+        expr->ident = ident;
         advance_token(p);
     // } else if (it is a function literal) @TODO
     } else {

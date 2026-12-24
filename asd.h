@@ -64,6 +64,8 @@ typedef Array(Token) Token_Array;
 // ---------------------------------------------------------
 // -------------------Syntax stuff--------------------------
 // ---------------------------------------------------------
+typedef struct Entity Entity;   //@Rant: Forward declaration is so fucking annoying!!!
+typedef struct Type Type;
 
 typedef struct Type_Spec Type_Spec;
 typedef struct Decl Decl;
@@ -86,7 +88,7 @@ typedef struct {
 
 typedef struct {
     Expr* cond;
-    Stmt* body;
+    Stmt* body; // @Naming: rename to then
 } While;
 
 typedef struct {
@@ -95,15 +97,15 @@ typedef struct {
     Expr* rhs;
 } Binary;
 
-typedef struct {
-    Location loc; // WTF
+typedef struct { // @Name: This should be called Declarator.
+    Location loc;
     String name;
 } Ident;
 
 typedef struct {
     // Use array view?
     Decl_PArray params;
-    Type_Spec* return_type;
+    Type_Spec* return_type; // @Naming: Rename to return_type_spec.
     Stmt_PArray body;
     String unique_name; // Filled in analyze phase.
 } Func_Literal;
@@ -115,15 +117,24 @@ typedef enum {
     func_litral__,
 } Expr_Kind;
 
+typedef struct Ident_Expr Ident_Expr;
+// @Temporary: This really should be just called Ident.
+// Currently Ident is used in declaration; we will rename that to declarator.
+struct Ident_Expr {
+    String name;
+    Entity* entity; // Filled in analyze phase.
+};
+
 struct Expr {
     Location loc;
     Expr_Kind kind;
     union {
-       String ident;
+       Ident_Expr* ident;
        Binary *binary;
        int num;
-       Func_Literal* func;
+       Func_Literal* func; //@Naming: Rename to func_lit
     };
+    Type* ty; // Filled in analyze phase.
 };
 
 typedef enum {
@@ -191,6 +202,16 @@ struct Stmt {
 // ---------------------------------------------------------
 // -------------------Semantic stuff------------------------
 // ---------------------------------------------------------
+typedef struct Type Type;
+typedef struct Func Func;
+typedef struct Comptime_Value Comptime_Value;
+typedef struct Data Data;
+typedef struct Program Program;
+typedef Array(Func*) Func_PArray;
+typedef Array(Data*) Data_PArray;
+typedef Array(void) Generic_Array;
+typedef Array(Type*) Type_PArray;
+
 typedef enum {
   ty_i8_,
   ty_i16_,
@@ -201,8 +222,6 @@ typedef enum {
   ty_struct_,
 } TypeKind;
 
-typedef struct Type Type;
-typedef Array(Type) Type_Array;
 struct Type {
     TypeKind kind;
     int size;
@@ -215,27 +234,35 @@ struct Type {
     Type* base;
 
     // Function type fields
-    Type_Array param_types; // Types
+    Type_PArray param_types; // Types
     Type* return_type;
 };
 
 typedef enum {
     num_,
     symbol_,
-} Const_Kind;
+} Value_Kind;
 
-typedef struct Const Const;
 struct Comptime_Value {
-    Const_Kind kind;
+    Value_Kind kind;
     union {
         int num;
         String addr_symbol;
     };
 };
 
-typedef struct Entity Entity;
 typedef Array(Entity*) Entity_PArray;
 struct Entity {
+    // @Temporary: This name is just for the purpose of
+    // searching entity by identifier name; thus, this name
+    // shall be same as the identifier that binds to
+    // this entity.
+    // This field exists only because our current way of searching
+    // entity by an identifier name is just iterating an array of
+    // entities and compare each of their name. In the future, we
+    // can use hashmap for faster searching; and at that time, this
+    // field can go away.
+    String name;
     Type* ty;
 
     bool is_local;
@@ -247,32 +274,27 @@ struct Entity {
     Comptime_Value value;
 };
 
-typedef struct {
+struct Func {
     String name;
     // @Smell: Maybe we can just add another entity array?
     // But that will cause more duplicate code...
     Entity_PArray params; // Entity pointers
-    Decl_PArray body;
+    Stmt_PArray body;
     int stack_size;
-} Func;
+};
 
-typedef struct {
+struct Data {
     String name;
     Type* ty;
     // We haven't consider non-small data yet.
     // Currently the data is either a concrete number
-    // or an address symbol pointing refer to other position.
+    // or an address symbol refer to other position.
     Comptime_Value value;
-} Data;
+};
 
 struct Program {
-    Func_PArray* func_arr;
-    Data_PArray* data_arr;
-}
-
-typedef Array(Func*) Func_PArray;
-typedef Array(Data*) Data_PArray;
-typedef Array(void) Generic_Array;
-
+    Func_PArray func_arr;
+    Data_PArray data_arr;
+};
 
 void grow_array(void* arr, int element_size);

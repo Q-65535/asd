@@ -13,7 +13,17 @@ Type i8_type  = {.kind=ty_i8_,  .size = 1, .align = 1};
 Type i16_type = {.kind=ty_i16_, .size = 2, .align = 2};
 Type i32_type = {.kind=ty_i32_, .size = 4, .align = 4};
 
-bool func_parray_add(Func_PArray* arr, Func item) {
+bool is_small_size_type(Type* ty) {
+    return ty->size <= 4;
+}
+
+int align(int num, int align) {
+    int extra = num % align;
+    if (extra == 0) return num;
+    return num + align - extra;
+}
+
+bool func_parray_add(Func_PArray* arr, Func* item) {
     if (arr->count == arr->capacity) grow_array(arr, sizeof(item));
     arr->items[arr->count] = item;
     arr->count += 1;
@@ -43,8 +53,8 @@ bool data_parray_add(Data_PArray* arr, Data* item) {
 
 String next_unique_func_name() {
     String result;
-    char* buff = calloc(1, 30); // @Temporary: I just picked a random size...
-    snprintf(buff, 80, "func_%d", unique_func_index);
+    char* buff = calloc(1, 50); // @Temporary: I just picked a random size...
+    snprintf(buff, 50, "func_%d", unique_func_index);
     int size = strlen(buff);
     result.text = buff;
     result.size = size;
@@ -62,37 +72,37 @@ _Noreturn void report_semantic_error(Location loc, const char* fmt, ...) {
     exit(EXIT_FAILURE);
 }
 
-typedef struct {
-    Scope* outer;
-    Entity_PArray entities;
-} Scope;
-
-typedef struct {
-    Type* cur_return_type;
-    int cur_offset;
-    Scope* scope;
-    Entity_PArray local_vars;
-} Func_Analyzer;
-
 void enter_new_scope(Func_Analyzer* fa) {
     Scope* new_scope = calloc(1, sizeof(Scope));
-    new_scope->outer = s;
+    new_scope->outer = fa->scope;
     fa->scope = new_scope;
 }
 
 void exit_cur_scope(Func_Analyzer* fa) {
+    Scope* old = fa->scope;
     fa->scope = fa->scope->outer;
+
+    free(old->entities.items);
+    free(old);
 }
 
 void scope_add_entity(Scope* scope, Entity* e) {
-    entity_array_add(&scope->entities, e);
+    entity_parray_add(&scope->entities, e);
+}
+
+bool string_is_equal(String a, String b) {
+    if (a.size != b.size) return false;
+    for (int i = 0; i < a.size; i++) {
+        if (a.text[i] != b.text[i]) return false;
+    }
+    return true;
 }
 
 Entity* resolve_symbol_in_one_scope(Scope* scope, String symbol) {
     if (scope == NULL) return NULL;
     // @Speed: We can use hashmap for faster lookup.
     for (int i = 0; i < scope->entities.count; i++) {
-        Entity* e = (Entity*)scope->entities.pointers[i];
+        Entity* e = (Entity*)scope->entities.items[i];
         if (string_is_equal(e->name, symbol)) {
             return e;
         }
@@ -104,7 +114,7 @@ Entity* resolve_symbol(Scope* scope, String symbol) {
     Entity* e = resolve_symbol_in_one_scope(scope, symbol);
     if (e == NULL) {
         if (scope->outer) {
-            resolve_symbol(scope->outer, symbol);
+            return resolve_symbol(scope->outer, symbol);
         } else {
             return NULL;
         }
@@ -117,60 +127,93 @@ Entity* new_entity(String name, Type* ty) {
     Entity* e = calloc(1, sizeof(Entity));
     e->name = name;
     e->ty = ty;
-}
-
-Entity* new_local_var(Func_Analayzer* fa, String name, Type* ty) {
-    Entity* e = new_entity(name, ty);
-    entity_array_add(&fa->local_vars, e);
-    scope_add_entity(&fa->scope, e);
     return e;
 }
 
-Entity* new_local_const(Func_Analayzer* fa, String name, Type* ty) {
-    Entity* e = new_entity(name, ty);
-    scope_add_entity(&fa->scope, e);
+Entity* new_global_const_entity(String name, Type* ty, Comptime_Value val) {
+    Entity* e = calloc(1, sizeof(Entity));
+    e->name = name;
+    e->ty = ty;
+    e->is_local = false;
+    e->is_const = true;
+    e->value = value;
+    return e;
+}
+
+Entity* new_global_var_entity(String name, Type* ty, String addr_symbol) {
+    Entity* e = calloc(1, sizeof(Entity));
+    e->name = name;
+    e->ty = ty;
+    e->is_local = false;
+    e->is_const = false;
+    e->value.addr_symbol = addr_symbol;
+    return e;
+}
+
+Entity* new_local_const_entity(String name, Type* ty, Comptime_Value val) {
+    Entity* e = calloc(1, sizeof(Entity));
+    e->name = name;
+    e->ty = ty;
+    e->is_local = true;
+    e->is_const = true;
+    e->value = value;
+    return e;
+}
+
+Entity* new_local_var_entity(String name, Type* ty, int offset) {
+    Entity* e = calloc(1, sizeof(Entity));
+    e->name = name;
+    e->ty = ty;
+    e->is_local = true;
+    e->is_const = false;
+    e->offset = offset;
     return e;
 }
 
 Type* analyze_type(Scope* sc, Type_Spec* type_spec) {
-    switch (type_spec->kind == primitive__) {
-        case primitive_: {
+    switch (type_spec->kind) {
+        case primitive__: {
             switch(type_spec->primitive) {
                 case I8: {
                     return &i8_type;
-                    break;
-                }
+                } break;
                 case I16: {
                     return &i16_type;
-                    break;
-                }
+                } break;
                 case I32: {
                     return &i32_type;
-                    break;
-                }
+                } break;
                 default: {
-                    printf("Unknown type at analyze phase.\n");
-                    exit(1);
-                    break;
-                }
+                    report_semantic_error(type_spec->loc, "Compiler bug: Unknown primitive type at analyze phase.");
+                } break;
             }
-            break;
-        }
+        } break;
+        case func__: {
+            Type* ty = calloc(1, sizeof(Type));
+            for (int i = 0; i < type_spec->func->param_types.count; i++) {
+                Type* cur_ty = analyze_type(sc, type_spec->func->param_types.items[i]);
+                type_parray_add(&ty->param_types, cur_ty);
+            }
+            ty->return_type = analyze_type(sc, type_spec->func->return_type);
+            ty->size = 4;
+            ty->align = 4;
+            ty->kind = ty_func_;
+            return ty;
+        } break;
         default: {
-            printf("Currently only support primitive type.\n");
-            exit(1);
+            report_semantic_error(type_spec->loc, "Unknown type at analyze phase.");
             break;
         }
     }
 }
 
 void analyze_expr(Func_Analyzer* fa, Expr* expr) {
-    switch(stmt->kind) {
+    switch(expr->kind) {
         case binary__: {
-            // @Incomplete: Binary not implemented yet.
+            report_semantic_error(expr->loc, "Binary not implemented yet.");
         } break;
         case raw_integer__: {
-            expr.ty = &i32_type;
+            expr->ty = &i32_type;
         } break;
         case ident__: {
             Entity* e = resolve_symbol(fa->scope, expr->ident->name);
@@ -181,7 +224,8 @@ void analyze_expr(Func_Analyzer* fa, Expr* expr) {
             expr->ty = e->ty;
         } break;
         case func_literal__: {
-            Type* ty = analyze_func_literal(fa->sc, expr->func);
+            // @Note: Local function is a new function, its scope starts from global scope.
+            Type* ty = analyze_func_literal(expr->func);
             expr->ty = ty;
         } break;
     }
@@ -193,23 +237,24 @@ void analyze_stmt(Func_Analyzer* fa, Stmt* stmt) {
             analyze_expr(fa, stmt->assign->lhs);
             analyze_expr(fa, stmt->assign->rhs);
             // @TODO: type match check.
-            break;
-        }
+            // @TODO: assignable check.
+        } break;
         case if_stmt__: {
             analyze_expr(fa, stmt->if_stmt->cond);
             analyze_stmt(fa, stmt->if_stmt->then);
-            analyze_stmt(fa, stmt->if_stmt->otherwise);
-        }
+            if (stmt->if_stmt->otherwise != NULL) {
+                analyze_stmt(fa, stmt->if_stmt->otherwise);
+            }
+        } break;
         case while_stmt__: {
             analyze_expr(fa, stmt->while_stmt->cond);
             analyze_stmt(fa, stmt->while_stmt->body);
-            break;
-        }
+        } break;
         case decl_stmt__: {
             Decl* the_decl = stmt->decl_stmt;
             Type* ty = analyze_type(fa->scope, the_decl->type_spec);
             String name = the_decl->ident.name;
-            if(resolve_symbol_in_one_scope(fa->sc, name) != NULL) {
+            if(resolve_symbol_in_one_scope(fa->scope, name) != NULL) {
                 report_semantic_error(the_decl->ident.loc, "This identifier already defined.");
             }
 
@@ -218,22 +263,25 @@ void analyze_stmt(Func_Analyzer* fa, Stmt* stmt) {
             // Local const symbol doesn't occupy stack space.
             if (the_decl->is_constant) {
                 e->is_const = true;
-                Comptime_Value val = analyze_const_expr(fa->sc, the_decl->init_value);
+                Comptime_Value val = analyze_const_expr(fa->scope, the_decl->init_value);
                 e->value = val;
             } else {
                 e->is_const = false;
-                analyze_expr(fa, the_decl->init_value);
+                if (the_decl->init_value) {
+                    analyze_expr(fa, the_decl->init_value);
+                }
                 // Local var symbol do occupy stack space.
-                e->offset = fa->cur_offset;
-                fa->cur_offset += size_of_type(ty);
-                entity_parry_add(&fa->local_vars, e);
+                
+                int aligned_offset = align(fa->cur_offset, ty->align);
+                e->offset = aligned_offset;
+                fa->cur_offset = aligned_offset + ty->size;
+                entity_parray_add(&fa->local_vars, e);
             }
-            entity_parry_add(&fa->scope->entities, e);
+            entity_parray_add(&fa->scope->entities, e);
         } break;
         case block_stmt__: {
             analyze_block(fa, stmt->block_stmt);
-            break;
-        }
+        } break;
     }
 }
 
@@ -248,36 +296,49 @@ void analyze_block(Func_Analyzer* fa, Stmt_PArray block) {
 Entity_PArray analyze_params(Func_Analyzer* fa, Decl_PArray params) {
     Entity_PArray analyzed_params = {0};
     for (int i = 0; i < params.count; i++) {
-        Decl* param_decl = &params.item[i]->decl;
-        String param_name = param_decl->ident.ident;
-        Type* param_ty = analyze_type(fa->scope, param_decl->type_info);
-        Entity* e = new_entity(param_name, param_ty);
-        entity_array_add(&fa->local_vars, e);
-        scope_add_entity(&fa->scope, e);
-        entity_array_add(analyzed_params, e);
+        Decl* param_decl = params.items[i];
+        if (resolve_symbol_in_one_scope(fa->scope, param_decl->ident.name)) {
+            report_semantic_error(param_decl->ident.loc, "This symbol already defined.");
+        }
+
+        Type* param_ty = analyze_type(fa->scope, param_decl->type_spec);
+        Entity* e = new_entity(param_decl->ident.name, param_ty);
+        e->is_local = true;
+        e->is_const = false;
+        int aligned_offset = align(fa->cur_offset, param_ty->align);
+        e->offset = aligned_offset;
+        fa->cur_offset = aligned_offset + param_ty->size;
+        entity_parray_add(&fa->local_vars, e);
+        scope_add_entity(fa->scope, e);
+        entity_parray_add(&analyzed_params, e);
     }
+    return analyzed_params;
 }
 
-Type* analyze_func_literal(Scope* sc, Func_Literal* func_lit) {
-    Func_Analyzer fa = {.sc = sc};
+Type* analyze_func_literal(Func_Literal* func_lit) {
+    Type* return_type = analyze_type(sc, func_lit->return_type);
+    Func_Analyzer fa = {.scope = &global_scope};
     enter_new_scope(&fa);
     Entity_PArray params = analyze_params(&fa, func_lit->params);
-    Type* return_type = analyze_type(fa.sc, func_lit->return_type);
     fa.cur_return_type = return_type;
     analyze_block(&fa, func_lit->body);
+    exit_cur_scope(&fa);
 
-    Type* ty = calloc(1, sizeof(Func));
+    Type* ty = calloc(1, sizeof(Type));
     ty->kind = ty_func_;
+    ty->return_type = return_type;
+    ty->size = 4;
+    ty->align = 4;
+
     for (int i = 0; i < params.count; i++) {
         type_parray_add(&ty->param_types, params.items[i]->ty);
-        ty->return_type = return_type;
     }
 
     Func* func = calloc(1, sizeof(Func));
     func->name = next_unique_func_name();
     func->params = params;
-    func->body = func->body;
-    func->stack_size = cur_offset; // @Smell: Maybe calculate stack size after analyze.
+    func->body = func_lit->body;
+    func->stack_size = fa.cur_offset; // @Smell: Maybe calculate stack size after analyze.
     func_lit->unique_name = func->name;
     func_parray_add(&program.func_arr, func);
 
@@ -286,41 +347,49 @@ Type* analyze_func_literal(Scope* sc, Func_Literal* func_lit) {
 
 Comptime_Value analyze_const_expr(Scope* sc, Expr* expr) {
     Comptime_Value val = {0};
-    if (expr->kind == raw_integer__) {
-        expr->ty = &i32_type; // Defalut raw integer type is i32
-        val.kind = num_;
-        val.num = expr->num;
-    } else if (expr->kind == ident__) {
-        Entity* e = resolve_symbol(sc, expr->ident);
-        if (e == NULL) {
-            report_semantic_error(expr->loc, "Unknown identifier.");
-        }
-        if (!e->is_const) {
-            report_semantic_error(expr->loc, "This identifier is not a constant.");
-        }
-        val = e->value;
-        expr->ty = e->ty;
-    } else if (expr-kind == func_literal__) {
-        Type* ty = analyze_func_literal(sc, expr->func);
-        expr->ty = ty;
+    switch (expr->kind) {
+        case raw_integer__: {
+            expr->ty = &i32_type; // Defalut raw integer type is i32
+            val.kind = num_;
+            val.num = expr->num;
+        } break;
+        case ident__: {
+            Entity* e = resolve_symbol(sc, expr->ident->name);
+            if (e == NULL) {
+                report_semantic_error(expr->loc, "Unknown identifier.");
+            }
+            if (!e->is_const) {
+                report_semantic_error(expr->loc, "This identifier is not a constant.");
+            }
+            val = e->value;
+            expr->ident->entity = e;
+            expr->ty = e->ty;
+        } break;
+        case func_literal__: {
+            expr->ty = analyze_func_literal(expr->func);
+            val.kind = symbol_;
+            val.addr_symbol = expr->func->unique_name;
+        }break;
+        default: {
+            report_semantic_error(expr->loc, "Constant expression of this kind is not implemented yet.");
+        } break;
     }
     return val;
 }
 
-Func* analyze_global_decl(Decl* decl) {
-    Entity* e = calloc(1, sizeof(Entity));
+void analyze_global_decl(Decl* decl) {
+    if(resolve_symbol(&global_scope, decl->ident.name)) {
+        report_semantic_error(decl->ident.loc, "This identifier already defined.");
+    }
+
+    Type* ty = analyze_type(&global_scope, decl->type_spec);
+    Entity* e = new_entity(decl->ident.name, ty);
     e->is_local = false;
     e->is_const = decl->is_constant;
 
-    Type* ty = analyze_type(&global_scope, decl->type_spec);
-    e->ty = ty;
-
-    Comptime_Value val = analyze_const_expr(&global_scope, decl->init_value);
-
-    // Non-small data always allocated in analyze_const_expr()
-    // Here we just need the address symbol
-    if (!is_small_size_type(ty)) {
-        e->value = val;
+    Comptime_Value val = {0};
+    if (decl->init_value) {
+        val = analyze_const_expr(&global_scope, decl->init_value);
     }
 
     if (!decl->is_constant) {
@@ -340,11 +409,9 @@ Func* analyze_global_decl(Decl* decl) {
     scope_add_entity(&global_scope, e);
 }
 
-analyze_program(Decl_PArray decls) {
-    Func_PArray funcs = {0};
-    Scope sc = {0};
+void analyze_program(Decl_PArray decls) {
     for (int i = 0; i < decls.count; i++) {
-        Decl* cur_decl = decls[i];
+        Decl* cur_decl = decls.items[i];
         analyze_global_decl(cur_decl);
     }
 }

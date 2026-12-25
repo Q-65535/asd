@@ -114,7 +114,7 @@ typedef enum {
     binary__,
     raw_integer__,
     ident__,
-    func_litral__,
+    func_literal__,
 } Expr_Kind;
 
 typedef struct Ident_Expr Ident_Expr;
@@ -297,4 +297,23 @@ struct Program {
     Data_PArray data_arr;
 };
 
+typedef struct Scope Scope;
+struct Scope {
+    Scope* outer;
+    Entity_PArray entities;
+};
+
+typedef struct Func_Analyzer Func_Analyzer;
+struct Func_Analyzer {
+    Type* cur_return_type;
+    int cur_offset;
+    Scope* scope;
+    Entity_PArray local_vars;
+};
+
+
 void grow_array(void* arr, int element_size);
+
+Comptime_Value analyze_const_expr(Scope* sc, Expr* expr);
+Type* analyze_func_literal(Scope* sc, Func_Literal* func_lit);
+void analyze_block(Func_Analyzer* fa, Stmt_PArray block);

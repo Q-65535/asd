@@ -289,10 +289,6 @@ Stmt_PArray parse_block_stmt(Parser* p) {
     return stmts;
 }
 
-// Position: Type : struct {x: i32; b: i32}
-// var_1: i32 = 5;
-// const_1: i32: 12;
-// func_1 : (i32, i16)-> i32 : (param_1: i32, param_2: i16) -> i32 {...}
 Decl* parse_decl(Parser* p) {
     Decl* decl = calloc(1, sizeof(Decl));
 
@@ -318,7 +314,7 @@ Decl* parse_decl(Parser* p) {
 
     decl->init_value = parse_expr(p);
     bool end_with_semicolon = true;
-    if (decl->init_value->kind == func_litral__) {
+    if (decl->init_value->kind == func_literal__) {
         end_with_semicolon = false;
     }
     if (end_with_semicolon) {
@@ -329,6 +325,11 @@ Decl* parse_decl(Parser* p) {
     return decl;
 }
 
+
+// Position: Type : struct {x: i32; b: i32};
+// var_1: i32 = 5;
+// const_1: i32: 12;
+// func_1 : (i32, i16)-> i32 : (param_1: i32, param_2: i16) -> i32 {...}
 Decl_PArray parse(Token_Array tokens) {
     Decl_PArray decls = {0};
     Parser p = new_parser(tokens);

@@ -136,7 +136,7 @@ Entity* new_global_const_entity(String name, Type* ty, Comptime_Value val) {
     e->ty = ty;
     e->is_local = false;
     e->is_const = true;
-    e->value = value;
+    e->value = val;
     return e;
 }
 
@@ -146,6 +146,7 @@ Entity* new_global_var_entity(String name, Type* ty, String addr_symbol) {
     e->ty = ty;
     e->is_local = false;
     e->is_const = false;
+    e->value.kind = symbol_;
     e->value.addr_symbol = addr_symbol;
     return e;
 }
@@ -156,7 +157,7 @@ Entity* new_local_const_entity(String name, Type* ty, Comptime_Value val) {
     e->ty = ty;
     e->is_local = true;
     e->is_const = true;
-    e->value = value;
+    e->value = val;
     return e;
 }
 
@@ -316,7 +317,7 @@ Entity_PArray analyze_params(Func_Analyzer* fa, Decl_PArray params) {
 }
 
 Type* analyze_func_literal(Func_Literal* func_lit) {
-    Type* return_type = analyze_type(sc, func_lit->return_type);
+    Type* return_type = analyze_type(&global_scope, func_lit->return_type);
     Func_Analyzer fa = {.scope = &global_scope};
     enter_new_scope(&fa);
     Entity_PArray params = analyze_params(&fa, func_lit->params);
@@ -383,6 +384,7 @@ void analyze_global_decl(Decl* decl) {
     }
 
     Type* ty = analyze_type(&global_scope, decl->type_spec);
+
     Entity* e = new_entity(decl->ident.name, ty);
     e->is_local = false;
     e->is_const = decl->is_constant;
@@ -391,18 +393,21 @@ void analyze_global_decl(Decl* decl) {
     if (decl->init_value) {
         val = analyze_const_expr(&global_scope, decl->init_value);
     }
-
+    // @Smell:
+    // There is a subtle potential problem to consider:
+    // what if the decl is a global var, and the init is a non-small stuff like a struct?
+    // Would that cause allocating 2 identical data space in which one
+    // is allocated during analyze_const_expr() and one is allocated
+    // in this if block?
     if (!decl->is_constant) {
         Data* data = calloc(1, sizeof(Data));
         data->name = decl->ident.name;
         data->ty = ty;
         data->value = val;
         data_parray_add(&program.data_arr, data);
-
-        e->value.kind = symbol_;
-        e->value.addr_symbol = data->name;
+        Entity* e = new_global_var_entity(decl->ident.name, ty, data->name);
     } else {
-        e->value = val;
+        Entity* e = new_global_const_entity(decl->ident.name, ty, val);
     }
 
     // add to scope.

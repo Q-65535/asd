@@ -395,10 +395,10 @@ void analyze_global_decl(Decl* decl) {
     }
     // @Smell:
     // There is a subtle potential problem to consider:
-    // what if the decl is a global var, and the init is a non-small stuff like a struct?
-    // Would that cause allocating 2 identical data space in which one
-    // is allocated during analyze_const_expr() and one is allocated
-    // in this if block?
+    // what if the decl is a global variable, and the init_value is a
+    // non-small stuff like a struct? Would that cause allocating
+    // 2 duplicate data space in which one is allocated during
+    // analyze_const_expr() and one is allocated in this if block?
     if (!decl->is_constant) {
         Data* data = calloc(1, sizeof(Data));
         data->name = decl->ident.name;

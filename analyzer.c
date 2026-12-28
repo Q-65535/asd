@@ -259,23 +259,17 @@ void analyze_stmt(Func_Analyzer* fa, Stmt* stmt) {
                 report_semantic_error(the_decl->ident.loc, "This identifier already defined.");
             }
 
-            Entity* e = new_entity(name, ty);
-            e->is_local = true;
-            // Local const symbol doesn't occupy stack space.
+            Entity* e;
             if (the_decl->is_constant) {
-                e->is_const = true;
                 Comptime_Value val = analyze_const_expr(fa->scope, the_decl->init_value);
-                e->value = val;
+                e = new_local_const_entity(name, ty, val);
             } else {
-                e->is_const = false;
+                int aligned_offset = align(fa->cur_offset, ty->align);
+                e = new_local_var_entity(name, ty, aligned_offset);
+                fa->cur_offset = aligned_offset + ty->size;
                 if (the_decl->init_value) {
                     analyze_expr(fa, the_decl->init_value);
                 }
-                // Local var symbol do occupy stack space.
-                
-                int aligned_offset = align(fa->cur_offset, ty->align);
-                e->offset = aligned_offset;
-                fa->cur_offset = aligned_offset + ty->size;
                 entity_parray_add(&fa->local_vars, e);
             }
             entity_parray_add(&fa->scope->entities, e);
@@ -303,11 +297,8 @@ Entity_PArray analyze_params(Func_Analyzer* fa, Decl_PArray params) {
         }
 
         Type* param_ty = analyze_type(fa->scope, param_decl->type_spec);
-        Entity* e = new_entity(param_decl->ident.name, param_ty);
-        e->is_local = true;
-        e->is_const = false;
         int aligned_offset = align(fa->cur_offset, param_ty->align);
-        e->offset = aligned_offset;
+        Entity* e = new_local_var_entity(param_decl->ident.name, param_ty, aligned_offset);
         fa->cur_offset = aligned_offset + param_ty->size;
         entity_parray_add(&fa->local_vars, e);
         scope_add_entity(fa->scope, e);
@@ -385,29 +376,36 @@ void analyze_global_decl(Decl* decl) {
 
     Type* ty = analyze_type(&global_scope, decl->type_spec);
 
-    Entity* e = new_entity(decl->ident.name, ty);
-    e->is_local = false;
-    e->is_const = decl->is_constant;
-
-    Comptime_Value val = {0};
-    if (decl->init_value) {
-        val = analyze_const_expr(&global_scope, decl->init_value);
-    }
-    // @Smell:
-    // There is a subtle potential problem to consider:
-    // what if the decl is a global variable, and the init_value is a
-    // non-small stuff like a struct? Would that cause allocating
-    // 2 duplicate data space in which one is allocated during
-    // analyze_const_expr() and one is allocated in this if block?
-    if (!decl->is_constant) {
-        Data* data = calloc(1, sizeof(Data));
-        data->name = decl->ident.name;
-        data->ty = ty;
-        data->value = val;
-        data_parray_add(&program.data_arr, data);
-        Entity* e = new_global_var_entity(decl->ident.name, ty, data->name);
+    Entity* e;
+    if (decl->is_constant) {
+        if (!decl->init_value) {
+            report_semantic_error(decl->type_spec->loc, "Constant must have an initializer.");
+        }
+        Comptime_Value val = analyze_const_expr(&global_scope, decl->init_value);
+        e = new_global_const_entity(decl->ident.name, ty, val);
     } else {
-        Entity* e = new_global_const_entity(decl->ident.name, ty, val);
+        if (!decl->init_value) {
+            Data* data = calloc(1, sizeof(Data));
+            data->name = decl->ident.name;
+            data->ty = ty;
+            data->is_initialized = false;
+            data_parray_add(&program.data_arr, data);
+            e = new_global_var_entity(decl->ident.name, ty, data->name);
+        } else {
+            Comptime_Value val = analyze_const_expr(&global_scope, decl->init_value);
+            if (is_small_size_type(ty)) {
+                Data* data = calloc(1, sizeof(Data));
+                data->name = decl->ident.name;
+                data->ty = ty;
+                data->is_initialized = true;
+                data->value = val;
+                data_parray_add(&program.data_arr, data);
+                e = new_global_var_entity(decl->ident.name, ty, data->name);
+            } else {
+               // Assert val.kind == symbol_
+               e = new_global_var_entity(decl->ident.name, ty, val.addr_symbol);
+            }
+        }
     }
 
     // add to scope.

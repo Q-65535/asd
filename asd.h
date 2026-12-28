@@ -286,6 +286,7 @@ struct Func {
 struct Data {
     String name;
     Type* ty;
+    bool is_initialized;
     // We haven't consider non-small data yet.
     // Currently the data is either a concrete number
     // or an address symbol refer to other position.
@@ -312,8 +313,16 @@ struct Func_Analyzer {
 };
 
 
-void grow_array(void* arr, int element_size);
 
+extern Program program;
+extern Scope global_scope;
+extern int unique_func_index;
+
+extern Type i8_type;
+extern Type i16_type;
+extern Type i32_type;
+
+void grow_array(void* arr, int element_size);
 Comptime_Value analyze_const_expr(Scope* sc, Expr* expr);
 Type* analyze_func_literal(Func_Literal* func_lit);
 void analyze_block(Func_Analyzer* fa, Stmt_PArray block);

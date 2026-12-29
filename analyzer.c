@@ -171,6 +171,16 @@ Entity* new_local_var_entity(String name, Type* ty, int offset) {
     return e;
 }
 
+Type* analyze_type(Scope* sc, Type_Spec* type_spec);
+
+static Type* analyze_return_type(Scope* sc, Type_Spec* spec) {
+    static Type void_type = {.kind=ty_void_, .align=1};
+    if (spec->kind == named__ && string_is_equal(spec->name, (String){"void", 4})) {
+        return &void_type;
+    }
+    return analyze_type(sc, spec);
+}
+
 Type* analyze_type(Scope* sc, Type_Spec* type_spec) {
     switch (type_spec->kind) {
         case primitive__: {
@@ -195,7 +205,7 @@ Type* analyze_type(Scope* sc, Type_Spec* type_spec) {
                 Type* cur_ty = analyze_type(sc, type_spec->func->param_types.items[i]);
                 type_parray_add(&ty->param_types, cur_ty);
             }
-            ty->return_type = analyze_type(sc, type_spec->func->return_type);
+            ty->return_type = analyze_return_type(sc, type_spec->func->return_type);
             ty->size = 4;
             ty->align = 4;
             ty->kind = ty_func_;
@@ -239,7 +249,6 @@ void analyze_stmt(Func_Analyzer* fa, Stmt* stmt) {
             analyze_expr(fa, stmt->assign->rhs);
             // @TODO: type match check.
             // @TODO: assignable check.
-            report_semantic_error(stmt->assign->lhs->loc, "Assignment analyzation to be impelemnted.");
         } break;
         case if_stmt__: {
             analyze_expr(fa, stmt->if_stmt->cond);
@@ -311,7 +320,7 @@ Entity_PArray analyze_params(Func_Analyzer* fa, Decl_PArray params) {
 }
 
 Type* analyze_func_literal(Func_Literal* func_lit) {
-    Type* return_type = analyze_type(&global_scope, func_lit->return_type);
+    Type* return_type = analyze_return_type(&global_scope, func_lit->return_type);
     Func_Analyzer fa = {.scope = &global_scope};
     enter_new_scope(&fa);
     Entity_PArray params = analyze_params(&fa, func_lit->params);
@@ -330,7 +339,7 @@ Type* analyze_func_literal(Func_Literal* func_lit) {
     }
 
     Func* func = calloc(1, sizeof(Func));
-    func->name = next_unique_func_name();
+    func->name = func_lit->unique_name.size ? func_lit->unique_name : next_unique_func_name();
     func->params = params;
     func->body = func_lit->body;
     func->stack_size = fa.cur_offset; // @Smell: Maybe calculate stack size after analyze.
@@ -383,6 +392,10 @@ void analyze_global_decl(Decl* decl) {
     if (decl->is_constant) {
         if (!decl->init_value) {
             report_semantic_error(decl->type_spec->loc, "Constant must have an initializer.");
+        }
+        // A top-level function constant exposes its declared name to the linker.
+        if (decl->init_value->kind == func_literal__) {
+            decl->init_value->func->unique_name = decl->ident.name;
         }
         Comptime_Value val = analyze_const_expr(&global_scope, decl->init_value);
         e = new_global_const_entity(decl->ident.name, ty, val);

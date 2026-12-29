@@ -222,6 +222,7 @@ typedef enum {
   ty_func_,
   ty_array_,
   ty_struct_,
+  ty_void_,
 } TypeKind;
 
 struct Type {
@@ -318,6 +319,12 @@ struct Func_Analyzer {
 
 extern Program program;
 extern int unique_func_index;
+extern String_Builder asm_code;
+
+Token_Array lex(char* src);
+Decl_PArray parse(Token_Array tokens);
+void analyze_program(Decl_PArray decls);
+void codegen(void);
 
 extern Type i8_type;
 extern Type i16_type;

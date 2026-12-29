@@ -65,10 +65,11 @@ void emit(const char* fmt, ...) {
 }
 
 void emit_data(Data* data) {
+    emit(".global %.*s", data->name.size, data->name.text);
     emit(".balign %d", data->ty->align);
     emit("%.*s:", data->name.size, data->name.text);
     if (!data->is_initialized) {
-       emit("    .zero %d", data->ty->size); 
+        emit("    .zero %d", data->ty->size);
     } else {
         if (data->value.kind == num_) {
             switch (data->ty->size) {
@@ -286,10 +287,11 @@ void emit_func(Func* func) {
     emit(".ltorg");
 }
 
-void codegen() {
+void codegen(void) {
     emit(".syntax unified");
     emit(".cpu cortex-m3");
     emit(".thumb");
+    emit(".eabi_attribute 25, 1"); // Preserve 8-byte stack alignment across calls.
 
     emit(".section .data");
     emit(".balign 4");

@@ -206,6 +206,7 @@ Func_Literal* parse_func_literal(Parser* p) {
 
 Expr* parse_expr(Parser* p) {
     Expr* expr = calloc(1, sizeof(Expr));
+    expr->loc = cur_token(p)->loc;
     if (INTEGER == cur_token(p)->kind) {
         // @TODO: Semantic compress
         expr->kind = raw_integer__;
@@ -218,7 +219,9 @@ Expr* parse_expr(Parser* p) {
         ident->name = cur_token(p)->ident;
         expr->ident = ident;
         advance_token(p);
-    // } else if (it is a function literal) @TODO
+    } else if (cur_token(p)->kind == '(') {
+        expr->kind = func_literal__;
+        expr->func = parse_func_literal(p);
     } else {
         report_syntax_error(cur_token(p)->loc, "Unable to parse expr here.");
     }
@@ -229,7 +232,8 @@ Expr* parse_expr(Parser* p) {
 Stmt* parse_stmt(Parser* p) {
     Stmt* stmt = calloc(1, sizeof(Stmt));
     Token* start_token = cur_token(p);
-    switch (start_token->kind) {
+    // Statements can start with a named token or an ASCII punctuation token.
+    switch ((int)start_token->kind) {
         // @Wrong: Assignment statement does not always start with an
         // identifier, it can be an expression.
         case IDENT: {

@@ -211,6 +211,7 @@ typedef Array(Func*) Func_PArray;
 typedef Array(Data*) Data_PArray;
 typedef Array(void) Generic_Array;
 typedef Array(Type*) Type_PArray;
+typedef Array(char) String_Builder;
 
 typedef enum {
   ty_i8_,
@@ -315,7 +316,6 @@ struct Func_Analyzer {
 
 
 extern Program program;
-extern Scope global_scope;
 extern int unique_func_index;
 
 extern Type i8_type;

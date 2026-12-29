@@ -239,6 +239,7 @@ void analyze_stmt(Func_Analyzer* fa, Stmt* stmt) {
             analyze_expr(fa, stmt->assign->rhs);
             // @TODO: type match check.
             // @TODO: assignable check.
+            report_semantic_error(stmt->assign->lhs->loc, "Assignment analyzation to be impelemnted.");
         } break;
         case if_stmt__: {
             analyze_expr(fa, stmt->if_stmt->cond);
@@ -273,6 +274,7 @@ void analyze_stmt(Func_Analyzer* fa, Stmt* stmt) {
                 entity_parray_add(&fa->local_vars, e);
             }
             entity_parray_add(&fa->scope->entities, e);
+            the_decl->entity = e;
         } break;
         case block_stmt__: {
             analyze_block(fa, stmt->block_stmt);
@@ -303,6 +305,7 @@ Entity_PArray analyze_params(Func_Analyzer* fa, Decl_PArray params) {
         entity_parray_add(&fa->local_vars, e);
         scope_add_entity(fa->scope, e);
         entity_parray_add(&analyzed_params, e);
+        param_decl->entity = e;
     }
     return analyzed_params;
 }
@@ -408,6 +411,7 @@ void analyze_global_decl(Decl* decl) {
         }
     }
 
+    decl->entity = e;
     // add to scope.
     scope_add_entity(&global_scope, e);
 }

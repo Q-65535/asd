@@ -165,6 +165,7 @@ struct Decl {
     Type_Spec *type_spec;
     bool is_constant;
     Expr* init_value;
+    Entity* entity; // Filled in analyze phase.
 };
 
 
@@ -326,3 +327,6 @@ void grow_array(void* arr, int element_size);
 Comptime_Value analyze_const_expr(Scope* sc, Expr* expr);
 Type* analyze_func_literal(Func_Literal* func_lit);
 void analyze_block(Func_Analyzer* fa, Stmt_PArray block);
+int align(int num, int align);
+_Noreturn void report_semantic_error(Location loc, const char* fmt, ...);
+void gen_addr(Expr* expr);

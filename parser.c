@@ -246,21 +246,25 @@ Stmt* parse_stmt(Parser* p) {
                 report_syntax_error(cur_token(p)->loc, "Expect to see ';' at the end of statement.\n");
             }
             stmt->assign = assign;
-            break;
-        }
+        } break;
         case WHILE: { // @TODO
             stmt->kind = while_stmt__;
-            break;
-        }
-        case IF: { // @TODO
+        } break;
+        case IF: {
             stmt->kind = if_stmt__;
-            break;
-        }
+            If* if_stmt = calloc(1, sizeof(If));
+            advance_token(p);
+            if_stmt->cond = parse_expr(p);
+            if_stmt->then = parse_stmt(p);
+            if (try_eat(p, ELSE)) {
+                if_stmt->otherwise = parse_stmt(p);
+            }
+            stmt->if_stmt = if_stmt;
+        } break;
         case '{':/*}*/ {
             stmt->kind = block_stmt__;
             stmt->block_stmt = parse_block_stmt(p);
-            break;
-        }
+        } break;
         default: {
             report_syntax_error(cur_token(p)->loc, "Unable to parse statement here.\n");
         }

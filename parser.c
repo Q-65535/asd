@@ -1,9 +1,3 @@
-#include<stdio.h>
-#include<stdlib.h>
-#include<stdbool.h>
-#include <stdarg.h>
-#include "asd.h"
-
 bool stmt_parray_add(Stmt_PArray* arr, Stmt* item) {
     if (arr->count == arr->capacity) grow_array(arr, sizeof(item));
     arr->items[arr->count] = item;

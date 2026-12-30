@@ -1,8 +1,3 @@
-#include<stdio.h>
-#include<stdlib.h>
-#include<stdbool.h>
-#include <stdarg.h>
-#include "asd.h"
 void grow_array(void* arr, int element_size) {
     Generic_Array* generic_arr = (Generic_Array*) arr;
 

@@ -1,10 +1,3 @@
-#include<stdio.h>
-#include<stdlib.h>
-#include<stdbool.h>
-#include <stdarg.h>
-#include <string.h>
-#include "asd.h"
-
 Program program = {0};
 Scope global_scope = {0};
 int unique_func_index = 0;

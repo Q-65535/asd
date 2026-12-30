@@ -1,8 +1,17 @@
+// Header files:
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stdarg.h>
 #include "asd.h"
+
+// // Source files:
+#include "common_util.c"
+#include "lexer.c"
+#include "parser.c"
+#include "analyzer.c"
+#include "codegen.c"
 
 static char* read_source(const char* path) {
     FILE* in = fopen(path, "rb");

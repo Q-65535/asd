@@ -1,9 +1,3 @@
-#include<stdio.h>
-#include<stdlib.h>
-#include<stdbool.h>
-#include <stdarg.h>
-#include "asd.h"
-
 static int unique_label_index = 0;
 
 int next_unique_label_index(void) {

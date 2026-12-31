@@ -1,3 +1,7 @@
+// First, run "gcc main.c -o asd" to compile this compiler.
+// Then run "asd example.asd" to compile this expamle source code.
+
+
 // The declaration syntax is:
 
 // Declare a variable:

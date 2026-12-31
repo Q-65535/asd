@@ -1,6 +1,6 @@
 typedef struct {
     char* cur;
-    int row, col; // starting from 0.
+    int row, col; // Both are zero-based.
 } Lexer;
 
 bool advance_char(Lexer* lexer) {
@@ -135,18 +135,14 @@ bool compare_String_to_raw_string(String s, char* raw_s) {
         if (raw_s[i] == '\0')      return false;
         if (s.text[i] != raw_s[i]) return false;
     }
-    // After determined that the text is equal at this point,
-    // we need to make sure that their lengths are the equal.
+    // All characters in s match. Check that raw_s ends here too.
     if (raw_s[i] != '\0') return false;
 
     return true;
 }
 
-// @Speed
-// @Speed
-// @Speed
-// @Speed: This is kinda ugly and slow right now!!
-// We can use hashmap to store keywords for faster lookup.
+// @Speed: Keyword lookup currently uses a linear search.
+// Consider using a hash map instead.
 TokenKind try_resolve_keyword(String ident) {
     if (compare_String_to_raw_string(ident, "if")) return IF;
     if (compare_String_to_raw_string(ident, "else")) return ELSE;
@@ -159,8 +155,8 @@ TokenKind try_resolve_keyword(String ident) {
     return NONE;
 }
 
-// @Incomplete: The parameter should be file name because
-// if we report a compiler error, we need to know what file the error is in.
+// @Incomplete: Pass the source file name to the lexer so it can
+// include the file name in error messages.
 Token_Array lex(char* src) {
     Lexer lexer = {0};
     lexer.cur = src;
@@ -230,7 +226,7 @@ Token_Array lex(char* src) {
         if (lexer.col == 0) {
             tok.loc.end_row = lexer.row - 1;
             // @Incomplete: Determine the end column.
-            // Maybe we can store previous row and col in lexer struct?
+            // Should the lexer track the previous row and column?
             tok.loc.end_col = 0;
         } else {
             tok.loc.end_row = lexer.row;

@@ -88,8 +88,8 @@ void emit_data(Data* data) {
 }
 
 void gen_store_r1_value_to_r0_addr(Type* ty) {
-    // r0: destination address
-    // r1: value to store
+    // r0 holds the destination address.
+    // r1 holds the value to store.
 
     switch (ty->size) {
         case 1:
@@ -108,8 +108,8 @@ void gen_store_r1_value_to_r0_addr(Type* ty) {
 }
 
 void gen_load(Type* ty) {
-    // r0: source address
-    // r0: loaded value
+    // On entry, r0 holds the source address.
+    // On return, r0 holds the loaded value.
 
     switch (ty->size) {
         case 1:
@@ -241,14 +241,12 @@ void emit_func(Func* func) {
     emit("    sub sp, sp, #%d", stack_size);
     emit("    mov r7, sp");
 
-    // Handle parameters:
+    // Check the parameter count.
     if (func->params.count > 4) {
         printf("Currently only support at most 4 parameters.");
         exit(1);
     }
-    // At the moment when a function is called, the arguments are
-    // stored in r0 ~ r3 depending on the number of arguments allowed.
-    // Here we just bring those register stuff to the stack.
+    // Copy incoming arguments from r0-r3 to their stack slots.
     for (int i = 0; i < func->params.count; i++) {
         Entity* param = func->params.items[i];
         switch (param->ty->size) {
@@ -267,7 +265,7 @@ void emit_func(Func* func) {
         }
     }
 
-    // Generate function body.
+    // Generate code for the function body.
     for (int i = 0; i < func->body.count; i++) {
         gen_stmt(func->body.items[i]);
     }
@@ -285,14 +283,16 @@ void codegen(void) {
     emit(".syntax unified");
     emit(".cpu cortex-m3");
     emit(".thumb");
-    emit(".eabi_attribute 25, 1"); // Preserve 8-byte stack alignment across calls.
+    // A value of 1 indicates that the stack remains 8-byte aligned at public interfaces.
+    emit(".eabi_attribute Tag_ABI_align_preserved, 1");
+    emit("");
 
     emit(".section .data");
     emit(".balign 4");
     for (int i = 0; i < program.data_arr.count; i++) {
         emit_data(program.data_arr.items[i]);
     }
-
+    emit("");
     emit(".section .text");
     emit(".balign 4");
     for (int i = 0; i < program.func_arr.count; i++) {

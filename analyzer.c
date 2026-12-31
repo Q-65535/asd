@@ -46,8 +46,8 @@ bool data_parray_add(Data_PArray* arr, Data* item) {
 
 String next_unique_func_name() {
     String result;
-    char* buff = calloc(1, 50); // @Temporary: I just picked a random size...
-    snprintf(buff, 50, "func_%d", unique_func_index);
+    char* buff = calloc(1, 50); // @Temporary: The buffer size is arbitrary.
+    snprintf(buff, 50, "unique.func_%d", unique_func_index);
     int size = strlen(buff);
     result.text = buff;
     result.size = size;
@@ -93,7 +93,7 @@ bool string_is_equal(String a, String b) {
 
 Entity* resolve_symbol_in_one_scope(Scope* scope, String symbol) {
     if (scope == NULL) return NULL;
-    // @Speed: We can use hashmap for faster lookup.
+    // @Speed: Consider a hash map for faster symbol lookup.
     for (int i = 0; i < scope->entities.count; i++) {
         Entity* e = (Entity*)scope->entities.items[i];
         if (string_is_equal(e->name, symbol)) {
@@ -228,7 +228,7 @@ void analyze_expr(Func_Analyzer* fa, Expr* expr) {
             expr->ty = e->ty;
         } break;
         case func_literal__: {
-            // @Note: Local function is a new function, its scope starts from global scope.
+            // @Note: Local functions cannot capture variables from enclosing functions.
             Type* ty = analyze_func_literal(expr->func);
             expr->ty = ty;
         } break;
@@ -240,8 +240,8 @@ void analyze_stmt(Func_Analyzer* fa, Stmt* stmt) {
         case assign__: {
             analyze_expr(fa, stmt->assign->lhs);
             analyze_expr(fa, stmt->assign->rhs);
-            // @TODO: type match check.
-            // @TODO: assignable check.
+            // @TODO: Check that the left and right sides have compatible types.
+            // @TODO: Check that the left-hand side is assignable.
         } break;
         case if_stmt__: {
             analyze_expr(fa, stmt->if_stmt->cond);
@@ -335,7 +335,7 @@ Type* analyze_func_literal(Func_Literal* func_lit) {
     func->name = func_lit->unique_name.size ? func_lit->unique_name : next_unique_func_name();
     func->params = params;
     func->body = func_lit->body;
-    func->stack_size = fa.cur_offset; // @Smell: Maybe calculate stack size after analyze.
+    func->stack_size = fa.cur_offset; // @Smell: Consider computing the stack size after semantic analysis.
     func_lit->unique_name = func->name;
     func_parray_add(&program.func_arr, func);
 
@@ -346,7 +346,7 @@ Comptime_Value analyze_const_expr(Scope* sc, Expr* expr) {
     Comptime_Value val = {0};
     switch (expr->kind) {
         case raw_integer__: {
-            expr->ty = &i32_type; // Defalut raw integer type is i32
+            expr->ty = &i32_type; // Integer literals default to i32.
             val.kind = num_;
             val.num = expr->num;
         } break;
@@ -411,14 +411,14 @@ void analyze_global_decl(Decl* decl) {
                 data_parray_add(&program.data_arr, data);
                 e = new_global_var_entity(decl->ident.name, ty, data->name);
             } else {
-               // Assert val.kind == symbol_
+               // The value must be a symbol here.
                e = new_global_var_entity(decl->ident.name, ty, val.addr_symbol);
             }
         }
     }
 
     decl->entity = e;
-    // add to scope.
+    // Add the entity to the global scope.
     scope_add_entity(&global_scope, e);
 }
 

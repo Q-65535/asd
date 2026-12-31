@@ -8,7 +8,7 @@ struct { \
 
 
 // ---------------------------------------------------------
-// -------------------Lexcal stuff--------------------------
+// ------------------- Lexical analysis --------------------
 // ---------------------------------------------------------
 typedef enum {
     NONE,
@@ -21,7 +21,7 @@ typedef enum {
     IDENT,
 
     // Symbols
-    // @TODO: to be implemented.
+    // @TODO: Add the remaining symbols.
     RIGHT_ARROW,
 
 
@@ -62,9 +62,9 @@ typedef Array(Token) Token_Array;
 
 
 // ---------------------------------------------------------
-// -------------------Syntax stuff--------------------------
+// ------------------- Syntax analysis ---------------------
 // ---------------------------------------------------------
-typedef struct Entity Entity;   //@Rant: Forward declaration is so fucking annoying!!!
+typedef struct Entity Entity;   // @Rant: Forward declarations are so fucking annoying!!
 typedef struct Type Type;
 
 typedef struct Type_Spec Type_Spec;
@@ -88,7 +88,7 @@ typedef struct {
 
 typedef struct {
     Expr* cond;
-    Stmt* body; // @Naming: rename to then
+    Stmt* body; // @Naming: Rename to then.
 } While;
 
 typedef struct {
@@ -103,11 +103,11 @@ typedef struct { // @Name: This should be called Declarator.
 } Ident;
 
 typedef struct {
-    // Use array view?
+    // Should we use an array view here?
     Decl_PArray params;
     Type_Spec* return_type; // @Naming: Rename to return_type_spec.
     Stmt_PArray body;
-    String unique_name; // Filled in analyze phase.
+    String unique_name; // Set during semantic analysis.
 } Func_Literal;
 
 typedef enum {
@@ -118,11 +118,10 @@ typedef enum {
 } Expr_Kind;
 
 typedef struct Ident_Expr Ident_Expr;
-// @Temporary: This really should be just called Ident.
-// Currently Ident is used in declaration; we will rename that to declarator.
+// @Temporary: Rename Ident to Declarator, then rename Ident_Expr to Ident.
 struct Ident_Expr {
     String name;
-    Entity* entity; // Filled in analyze phase.
+    Entity* entity; // Set during semantic analysis.
 };
 
 struct Expr {
@@ -132,9 +131,9 @@ struct Expr {
        Ident_Expr* ident;
        Binary *binary;
        int num;
-       Func_Literal* func; //@Naming: Rename to func_lit
+       Func_Literal* func; // @Naming: Rename to func_lit.
     };
-    Type* ty; // Filled in analyze phase.
+    Type* ty; // Set during semantic analysis.
 };
 
 typedef enum {
@@ -165,7 +164,7 @@ struct Decl {
     Type_Spec *type_spec;
     bool is_constant;
     Expr* init_value;
-    Entity* entity; // Filled in analyze phase.
+    Entity* entity; // Set during semantic analysis.
 };
 
 
@@ -185,10 +184,8 @@ struct Stmt {
         If* if_stmt;
         While* while_stmt;
         Decl* decl_stmt;
-        // @Smell: Maybe we can use an array view here to represent block stmt?
-        // Since once a block is constructed, it won't change in the future?
-        // Note: An array view is just a fixed size array; you can "view" it
-        // but can't change it (or at least it is desiged to be so).
+        // @Smell: Could we use a read-only array view here?
+        // The list of statements stays fixed once the block is complete.
         Stmt_PArray block_stmt;
     };
 };
@@ -201,7 +198,7 @@ struct Stmt {
 
 
 // ---------------------------------------------------------
-// -------------------Semantic stuff------------------------
+// ------------------- Semantic analysis -------------------
 // ---------------------------------------------------------
 typedef struct Type Type;
 typedef struct Func Func;
@@ -230,14 +227,13 @@ struct Type {
     int size;
     int align;
 
-    // @WasteSpace:
-    // @Temporary: I'm tired of adding union of structs for
-    // different types; I just declare the field directly.
-    // pointer type field
+    // @WasteSpace: Each Type stores fields for every kind of type.
+    // @Temporary: Consider grouping type-specific fields in a union.
+    // Pointer type field
     Type* base;
 
     // Function type fields
-    Type_PArray param_types; // Types
+    Type_PArray param_types; // Parameter types
     Type* return_type;
 };
 
@@ -256,22 +252,16 @@ struct Comptime_Value {
 
 typedef Array(Entity*) Entity_PArray;
 struct Entity {
-    // @Temporary: This name is just for the purpose of
-    // searching entity by identifier name; thus, this name
-    // shall be same as the identifier that binds to
-    // this entity.
-    // This field exists only because our current way of searching
-    // entity by an identifier name is just iterating an array of
-    // entities and compare each of their name. In the future, we
-    // can use hashmap for faster searching; and at that time, this
-    // field can go away.
+    // @Temporary: Symbol lookup scans the entities in a scope, so each
+    // entity stores the name of the identifier bound to it.
+    // A hash map keyed by identifier name could make this field unnecessary.
     String name;
     Type* ty;
 
     bool is_local;
     bool is_const;
 
-    int offset; // The offset in stack if it is a local variable.
+    int offset; // Byte offset within the stack frame for a local variable.
 
 
     Comptime_Value value;
@@ -279,8 +269,6 @@ struct Entity {
 
 struct Func {
     String name;
-    // @Smell: Maybe we can just add another entity array?
-    // But that will cause more duplicate code...
     Entity_PArray params; // Entity pointers
     Stmt_PArray body;
     int stack_size;
@@ -290,9 +278,8 @@ struct Data {
     String name;
     Type* ty;
     bool is_initialized;
-    // We haven't consider non-small data yet.
-    // Currently the data is either a concrete number
-    // or an address symbol refer to other position.
+    // Large data objects are not supported yet.
+    // For now, a value is either an integer or a symbolic address.
     Comptime_Value value;
 };
 

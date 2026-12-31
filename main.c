@@ -1,4 +1,4 @@
-// Header files:
+// Header files
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -6,7 +6,7 @@
 #include <stdarg.h>
 #include "asd.h"
 
-// // Source files:
+// Source files
 #include "common_util.c"
 #include "lexer.c"
 #include "parser.c"

@@ -151,7 +151,7 @@ Type_Spec* parse_type(Parser* p) {
         type_spec->kind = named__;
         type_spec->name = token->ident;
         advance_token(p);
-    // @Robustness: Better way to judge whether this is the start of a func type spec.
+    // @Robustness: Find a more reliable way to recognize function types.
     } else if (try_eat(p, '(')) {
         type_spec->kind = func__;
         type_spec->func = calloc(1, sizeof(Func_Type_Spec));
@@ -173,7 +173,7 @@ Type_Spec* parse_type(Parser* p) {
         report_syntax_error(token->loc, "Unable to parse type here.");
     }
 
-    // Deal with pointers.
+    // Parse trailing pointer declarators.
     while (try_eat(p, '*')) {
         Type_Spec* pointer_type = calloc(1, sizeof(Type_Spec));
         pointer_type->kind = pointer__;
@@ -202,12 +202,12 @@ Expr* parse_expr(Parser* p) {
     Expr* expr = calloc(1, sizeof(Expr));
     expr->loc = cur_token(p)->loc;
     if (INTEGER == cur_token(p)->kind) {
-        // @TODO: Semantic compress
+        // @TODO: Semantic compression.
         expr->kind = raw_integer__;
         expr->num = cur_token(p)->num;
         advance_token(p);
     } else if (IDENT == cur_token(p)->kind) {
-        // @TODO: Semantic compress
+        // @TODO: Semantic compression.
         expr->kind = ident__;
         Ident_Expr* ident = calloc(1, sizeof(Ident_Expr));
         ident->name = cur_token(p)->ident;
@@ -228,8 +228,8 @@ Stmt* parse_stmt(Parser* p) {
     Token* start_token = cur_token(p);
     // Statements can start with a named token or an ASCII punctuation token.
     switch ((int)start_token->kind) {
-        // @Wrong: Assignment statement does not always start with an
-        // identifier, it can be an expression.
+        // @Wrong: The left-hand side of an assignment can be any
+        // assignable expression, including one that starts with punctuation.
         case IDENT: {
             stmt->kind = assign__;
             Assign* assign = calloc(1, sizeof(Assign));
@@ -239,7 +239,8 @@ Stmt* parse_stmt(Parser* p) {
                 report_syntax_error(cur_token(p)->loc, "Expect to see '=' in assignment.\n");
             }
             assign->rhs = parse_expr(p);
-            // @Incomplete: Maybe some assignments don't end with a ';', like struct or function.
+            // @Incomplete: Assignments involving struct or function literals
+            // may not require a trailing semicolon.
             if (try_eat(p, ';') == false) {
                 report_syntax_error(cur_token(p)->loc, "Expect to see ';' at the end of statement.\n");
             }

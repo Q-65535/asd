@@ -177,6 +177,16 @@ Token_Array lex(char* src) {
             }
         } else {
             switch (*lexer.cur) {
+                // Skip comments.
+                // @Cleanup: Write the code clearly.
+                case '/': {
+                    if (peek_char(&lexer) == '/') {
+                        while (cur_char(&lexer) != '\n') {
+                            advance_char(&lexer);
+                        }
+                        advance_char(&lexer);
+                    }
+                } continue;
                 case '\n':
                 case ' ':
                 case '\t':

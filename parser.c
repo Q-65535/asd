@@ -59,8 +59,15 @@ Token* cur_token(Parser* p) {
     if (p->index >= p->tokens.count) {
         return &p->eof_token;
     } else {
-        // @Naming: Duplicate.
         return &p->tokens.items[p->index];
+    }
+}
+
+Token* peek_token(Parser* p) {
+    if (p->index+1 >= p->tokens.count) {
+        return &p->eof_token;
+    } else {
+        return &p->tokens.items[p->index+1];
     }
 }
 
@@ -227,24 +234,29 @@ Stmt* parse_stmt(Parser* p) {
     Stmt* stmt = calloc(1, sizeof(Stmt));
     Token* start_token = cur_token(p);
     // Statements can start with a named token or an ASCII punctuation token.
-    switch ((int)start_token->kind) {
-        // @Wrong: The left-hand side of an assignment can be any
-        // assignable expression, including one that starts with punctuation.
+    switch (start_token->kind) {
         case IDENT: {
-            stmt->kind = assign__;
-            Assign* assign = calloc(1, sizeof(Assign));
-            assign->lhs = parse_expr(p);
+            if (peek_token(p)->kind == ':') {
+                stmt->kind = decl_stmt__;
+                stmt->decl_stmt = parse_decl(p);
+            } else {
+                // @Wrong: The left-hand side of an assignment can be any
+                // assignable expression, including one that starts with punctuation.
+                stmt->kind = assign__;
+                Assign* assign = calloc(1, sizeof(Assign));
+                assign->lhs = parse_expr(p);
 
-            if (try_eat(p, '=') == false) {
-                report_syntax_error(cur_token(p)->loc, "Expect to see '=' in assignment.\n");
+                if (try_eat(p, '=') == false) {
+                    report_syntax_error(cur_token(p)->loc, "Expect to see '=' in assignment.\n");
+                }
+                assign->rhs = parse_expr(p);
+                // @Incomplete: Assignments involving struct or function literals
+                // may not require a trailing semicolon.
+                if (try_eat(p, ';') == false) {
+                    report_syntax_error(cur_token(p)->loc, "Expect to see ';' at the end of statement.\n");
+                }
+                stmt->assign = assign;
             }
-            assign->rhs = parse_expr(p);
-            // @Incomplete: Assignments involving struct or function literals
-            // may not require a trailing semicolon.
-            if (try_eat(p, ';') == false) {
-                report_syntax_error(cur_token(p)->loc, "Expect to see ';' at the end of statement.\n");
-            }
-            stmt->assign = assign;
         } break;
         case WHILE: { // @TODO
             stmt->kind = while_stmt__;

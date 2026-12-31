@@ -11,6 +11,9 @@ global_constant: i32 : 5;
 
 // Function is the first class member in this language.
 // You declare a function just like you declare a variable.
+// Here, "(i32, i32) -> void" is the type of this function
+// which means the function takes two 32-bit integer values
+// as input parameters and returns void.
 global_func: (i32, i32) -> void : (z: i32, x: i32) -> void {
     local_variable: i32 = 123;
     if global_constant {
